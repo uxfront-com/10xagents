@@ -1,5 +1,12 @@
 # @10xagents/connector-multica
 
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [2a68f4c]
+  - 10xagents@0.6.0
+
 ## 0.2.2
 
 ### Patch Changes
