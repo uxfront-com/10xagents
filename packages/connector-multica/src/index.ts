@@ -28,7 +28,14 @@ export { BUILT_IN, columnNames, MAX_DESCRIPTION, MAX_STEP, mergeWorkflows } from
 export { childEnv, DESKTOP_CLI, findMultica } from "./multica.ts";
 export { listProfiles } from "./profiles.ts";
 export { benchFrom, MULTICA_METRICS } from "./bench/index.ts";
-export type { BenchSource, CycleRow, RequestRow, RunRow, VerdictRow } from "./bench/index.ts";
+export type {
+  BenchSource,
+  CycleRow,
+  RequestRow,
+  RunRow,
+  UnpricedRow,
+  VerdictRow,
+} from "./bench/index.ts";
 export type { MulticaLive } from "./pull.ts";
 
 /** The platform this connector syncs to. */

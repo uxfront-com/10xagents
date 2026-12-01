@@ -10,14 +10,15 @@ import type { BenchSource, Issue, TimelineEntry } from "./read.ts";
 import {
   BUILT_IN_STEPS,
   by,
+  byModel,
   collector,
   finite,
   heading,
   ms,
   pct,
-  pricer,
   runCost,
   sum,
+  unpricedOf,
 } from "./shared.ts";
 
 export const TIMING_METRICS = [
@@ -31,6 +32,7 @@ export const TIMING_METRICS = [
   "run-hours",
   "run-cost-p50",
   "run-cost",
+  "runs-cost-unknown",
   "failure-causes",
   "peak-concurrent-runs",
   "review-cycles",
@@ -61,7 +63,20 @@ export interface RunRow {
   runMin: number;
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
   models: string[];
+  /** The models of its usage with no price, and `null` for usage with no model name. */
+  unpriced: (string | null)[];
   cost: number | null;
+}
+
+/** The runs in the window with usage on one model that has no price, and that usage. */
+export interface UnpricedRow {
+  /** `null` for usage with no model name. */
+  model: string | null;
+  runs: string[];
+  /** Runs per seat. */
+  seats: Record<string, number>;
+  /** This model's tokens only. */
+  usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
 }
 
 /** One review cycle on a work issue, from a delivery to its verdict. */
@@ -126,6 +141,9 @@ const HANDOFFS = new Set([
   "STAGE REVIEW",
 ]);
 
+/** A token count with its thousands separated, like `1,000`. */
+const thousands = (x: number): string => x.toLocaleString("en-US");
+
 const statusAt = (issue: Issue, changes: readonly TimelineEntry[], t: number) => {
   let status = changes[0]?.details?.from ?? issue.status;
   for (const c of changes) {
@@ -139,9 +157,14 @@ const statusAt = (issue: Issue, changes: readonly TimelineEntry[], t: number) =>
 export const measureTiming = async (
   source: BenchSource,
   query: BenchQuery,
-): Promise<{ metrics: MetricResult[]; runs: RunRow[]; cycles: CycleRow[]; notes: string[] }> => {
+): Promise<{
+  metrics: MetricResult[];
+  runs: RunRow[];
+  cycles: CycleRow[];
+  unpriced: UnpricedRow[];
+  notes: string[];
+}> => {
   const { since, until, split } = query;
-  const { costOf, unpriced } = pricer();
   const log = query.log ?? (() => {});
   const notes: string[] = [];
   const inWindow = (t: number) => t >= since && t < until;
@@ -154,6 +177,7 @@ export const measureTiming = async (
   );
 
   const runs: RunRow[] = [];
+  const missing = new Map<string | null, UnpricedRow>();
   // Every run of each issue, in the window or not, so a review cycle that starts in the window can
   // run to its verdict.
   const histories: { issue: Issue; history: RunRow[] }[] = [];
@@ -203,6 +227,7 @@ export const measureTiming = async (
         { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       );
       const created = ms(r.created_at);
+      const unpriced = unpricedOf(r.usage ?? []);
       const record: RunRow = {
         run: r.id,
         segment: inWindow(created) ? (split.segmentOf(created) ?? null) : null,
@@ -226,10 +251,30 @@ export const measureTiming = async (
         runMin: (ms(r.completed_at) - ms(r.started_at)) / 60000,
         usage,
         models: [...new Set((r.usage ?? []).map((u) => u.model).filter((m): m is string => !!m))],
-        cost: runCost(r.usage, ms(r.started_at) > 0, costOf),
+        unpriced,
+        cost: runCost(r.usage, ms(r.started_at) > 0),
       };
       history.push(record);
-      if (inWindow(created)) runs.push(record);
+      if (!inWindow(created)) continue;
+      runs.push(record);
+      for (const model of unpriced) {
+        const row = missing.get(model) ?? {
+          model,
+          runs: [],
+          seats: {},
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        };
+        missing.set(model, row);
+        row.runs.push(record.run);
+        row.seats[record.agent] = (row.seats[record.agent] ?? 0) + 1;
+        for (const u of r.usage ?? []) {
+          if ((u.model || null) !== model) continue;
+          row.usage.input += u.input_tokens ?? 0;
+          row.usage.output += u.output_tokens ?? 0;
+          row.usage.cacheRead += u.cache_read_tokens ?? 0;
+          row.usage.cacheWrite += u.cache_write_tokens ?? 0;
+        }
+      }
     }
     histories.push({ issue, history });
   }
@@ -299,7 +344,8 @@ export const measureTiming = async (
       queue,
       work,
       ciGap: Math.max(0, total - queue - work),
-      // Unknown when a run in it ran without reporting usage, rather than free.
+      // Unknown when a run in it ran without reporting usage, or used a model with no price, rather
+      // than free.
       cost: costs.includes(null) ? null : sum(costs.map((x) => x ?? 0)),
     });
   }
@@ -325,6 +371,7 @@ export const measureTiming = async (
       add("run-hours", sum(run) / 60, slice);
       add("run-cost-p50", pct(cost, 0.5), slice);
       add("run-cost", cost.length ? sum(cost) : Number.NaN, slice);
+      add("runs-cost-unknown", group.filter((r) => r.cost === null).length, slice);
     };
     add("runs", inSegment.length);
     for (const [seat, group] of by(inSegment, (r) => r.agent)) summarise(group, { seat });
@@ -402,6 +449,16 @@ export const measureTiming = async (
       `The server cut these timelines short, so early steps may be off: ${truncated.join(", ")}.`,
     );
   }
-  if (unpriced.size) notes.push(`Priced as Opus 5.5: ${[...unpriced].join(", ")}.`);
-  return { metrics, runs, cycles: cycleRows, notes };
+  const unpriced = [...missing.values()].toSorted((a, b) => byModel(a.model, b.model));
+  for (const { model, runs: ids, seats, usage } of unpriced) {
+    const one = ids.length === 1;
+    const bySeat = Object.entries(seats)
+      .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([seat, k]) => `${seat} ${k}`)
+      .join(", ");
+    notes.push(
+      `No price for ${model ?? "usage with no model name"}: ${ids.length} ${one ? "run" : "runs"} (${bySeat}), with ${thousands(usage.input)} input, ${thousands(usage.output)} output, ${thousands(usage.cacheRead)} cache read and ${thousands(usage.cacheWrite)} cache write tokens. ${one ? "Its" : "Their"} cost is in no figure above${model === null ? "" : ", and a newer @10xagents/connector-multica may have its price"}.`,
+    );
+  }
+  return { metrics, runs, cycles: cycleRows, unpriced, notes };
 };

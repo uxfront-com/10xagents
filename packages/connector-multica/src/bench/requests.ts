@@ -16,7 +16,6 @@ import {
   mean,
   ms,
   pct,
-  pricer,
   runCost,
   sum,
 } from "./shared.ts";
@@ -161,7 +160,6 @@ export const measureRequests = async (
   query: BenchQuery,
 ): Promise<{ metrics: MetricResult[]; rows: RequestRow[]; notes: string[] }> => {
   const { since, until, split } = query;
-  const { costOf, unpriced } = pricer();
   const notes: string[] = [];
   const log = query.log ?? (() => {});
 
@@ -222,7 +220,7 @@ export const measureRequests = async (
             : LIVE.has(r.status)
               ? Infinity
               : Math.max(created, started || 0),
-        cost: runCost(r.usage, started > 0, costOf),
+        cost: runCost(r.usage, started > 0),
       };
     });
     return { issue, entries, changes, statusAt, runs, truncated: /truncated/i.test(warnings) };
@@ -496,7 +494,8 @@ export const measureRequests = async (
           .filter((r) => r.started > 0 && r.completed > 0)
           .reduce((total, r) => total + Math.max(0, r.completed - r.started), 0),
       ),
-      // Unknown when a run that started reported no usage, rather than free.
+      // Unknown when a run that started reported no usage, or used a model with no price, rather
+      // than free.
       cost: costs.includes(null) ? null : sum(costs.map((c) => c ?? 0)),
       costKnown: sum(costs.map((c) => c ?? 0)),
       reviewRounds: runs.filter(startsReview).length,
@@ -589,6 +588,5 @@ export const measureRequests = async (
       `The server cut short a timeline in these requests, so their counts miss the oldest entries: ${truncated.join(", ")}.`,
     );
   }
-  if (unpriced.size) notes.push(`Priced as Opus 5.5: ${[...unpriced].join(", ")}.`);
   return { metrics, rows, notes };
 };

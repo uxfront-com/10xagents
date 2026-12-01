@@ -359,7 +359,7 @@ The Multica connector starts their summaries with `!` and `·`. `data` carries w
 
 The window is the last 30 days unless you pass `--since` and `--until`. `--cutover` splits it at the moment you changed the setup, into `before`, `across` and `after`, and `--compare` splits it by the setup hashes that `sync` logs. The [CLI's README](packages/cli/README.md#bench) has every flag.
 
-A share is a ratio from 0 to 1, and a cost is in US dollars at list prices. A p50 is the median.
+A share is a ratio from 0 to 1, and a p50 is the median. A cost is in US dollars at the model's own list price. When `bench` has no price for a model, that usage gets no cost rather than another model's: a run or session with any of it reads `n/a`, the totals count only what's known, and `runs-cost-unknown` and `sessions-cost-unknown` say how many they leave out. A note names each model with its runs or sessions, seats and tokens, and with `--format json` the same numbers are in each source's `unpriced` rows. A newer `10xagents`, or a newer connector, may have the price.
 
 ### Outcome
 
@@ -395,34 +395,35 @@ A share is a ratio from 0 to 1, and a cost is in US dollars at list prices. A p5
 
 ### Cost and time
 
-| Metric                       | Unit    | What it measures                                                        | Reported by |
-| ---------------------------- | ------- | ----------------------------------------------------------------------- | ----------- |
-| `runs-per-request-p50`       | count   | Runs on a done request and its sub-issues: median                       | Multica     |
-| `runs-per-request-p90`       | count   | Runs on a done request and its sub-issues: p90                          | Multica     |
-| `agent-time-per-request-p50` | hours   | Running time of a done request's runs: median                           | Multica     |
-| `agent-time-per-request-p90` | hours   | Running time of a done request's runs: p90                              | Multica     |
-| `cost-per-request-p50`       | usd     | Cost of a done request whose cost is known: median                      | Multica     |
-| `cost-per-request-p90`       | usd     | Cost of a done request whose cost is known: p90                         | Multica     |
-| `requests-cost-known`        | count   | Done requests whose cost is known                                       | Multica     |
-| `requests-cost`              | usd     | The known cost of every request counted                                 | Multica     |
-| `requests-failed-runs`       | count   | Failed runs on every request counted                                    | Multica     |
-| `runs`                       | count   | Runs created in the window, by seat, and by seat and what started them  | Multica     |
-| `failed-runs`                | count   | Failed runs, by seat, and by seat and what started them                 | Multica     |
-| `queue-wait-p50`             | minutes | Time a run waited for a slot: median                                    | Multica     |
-| `queue-wait-p90`             | minutes | Time a run waited for a slot: p90                                       | Multica     |
-| `run-time-p50`               | minutes | Time a run ran: median                                                  | Multica     |
-| `run-time-p90`               | minutes | Time a run ran: p90                                                     | Multica     |
-| `queue-hours`                | hours   | Time runs waited for a slot, in all                                     | Multica     |
-| `run-hours`                  | hours   | Time runs ran, in all                                                   | Multica     |
-| `run-cost-p50`               | usd     | Cost of a run that started, where it's known: median                    | Multica     |
-| `run-cost`                   | usd     | Known cost of the runs that started, in all                             | Multica     |
-| `failure-causes`             | count   | Failed runs, by seat and reason                                         | Multica     |
-| `peak-concurrent-runs`       | count   | The most runs of one seat running at once                               | Multica     |
-| `review-cycles`              | count   | Review cycles, from a delivery to its verdict, that start in the window | Multica     |
-| `review-cycles-with-wakeup`  | count   | Review cycles that needed a CI wakeup                                   | Multica     |
-| `review-cycle-p50`           | minutes | A review cycle's time, by part: total, queue, work and CI gap: median   | Multica     |
-| `review-cycle-p90`           | minutes | A review cycle's time, by part: total, queue, work and CI gap: p90      | Multica     |
-| `review-cycle-share`         | ratio   | Each part of the review cycles' time, as a share of their total         | Multica     |
+| Metric                       | Unit    | What it measures                                                            | Reported by |
+| ---------------------------- | ------- | --------------------------------------------------------------------------- | ----------- |
+| `runs-per-request-p50`       | count   | Runs on a done request and its sub-issues: median                           | Multica     |
+| `runs-per-request-p90`       | count   | Runs on a done request and its sub-issues: p90                              | Multica     |
+| `agent-time-per-request-p50` | hours   | Running time of a done request's runs: median                               | Multica     |
+| `agent-time-per-request-p90` | hours   | Running time of a done request's runs: p90                                  | Multica     |
+| `cost-per-request-p50`       | usd     | Cost of a done request whose cost is known: median                          | Multica     |
+| `cost-per-request-p90`       | usd     | Cost of a done request whose cost is known: p90                             | Multica     |
+| `requests-cost-known`        | count   | Done requests whose cost is known                                           | Multica     |
+| `requests-cost`              | usd     | The known cost of every request counted                                     | Multica     |
+| `requests-failed-runs`       | count   | Failed runs on every request counted                                        | Multica     |
+| `runs`                       | count   | Runs created in the window, by seat, and by seat and what started them      | Multica     |
+| `failed-runs`                | count   | Failed runs, by seat, and by seat and what started them                     | Multica     |
+| `queue-wait-p50`             | minutes | Time a run waited for a slot: median                                        | Multica     |
+| `queue-wait-p90`             | minutes | Time a run waited for a slot: p90                                           | Multica     |
+| `run-time-p50`               | minutes | Time a run ran: median                                                      | Multica     |
+| `run-time-p90`               | minutes | Time a run ran: p90                                                         | Multica     |
+| `queue-hours`                | hours   | Time runs waited for a slot, in all                                         | Multica     |
+| `run-hours`                  | hours   | Time runs ran, in all                                                       | Multica     |
+| `run-cost-p50`               | usd     | Cost of a run that started, where it's known: median                        | Multica     |
+| `run-cost`                   | usd     | Known cost of the runs that started, in all                                 | Multica     |
+| `runs-cost-unknown`          | count   | Runs that started whose cost is unknown: no usage, or a model with no price | Multica     |
+| `failure-causes`             | count   | Failed runs, by seat and reason                                             | Multica     |
+| `peak-concurrent-runs`       | count   | The most runs of one seat running at once                                   | Multica     |
+| `review-cycles`              | count   | Review cycles, from a delivery to its verdict, that start in the window     | Multica     |
+| `review-cycles-with-wakeup`  | count   | Review cycles that needed a CI wakeup                                       | Multica     |
+| `review-cycle-p50`           | minutes | A review cycle's time, by part: total, queue, work and CI gap: median       | Multica     |
+| `review-cycle-p90`           | minutes | A review cycle's time, by part: total, queue, work and CI gap: p90          | Multica     |
+| `review-cycle-share`         | ratio   | Each part of the review cycles' time, as a share of their total             | Multica     |
 
 ### Context
 
@@ -437,8 +438,9 @@ A share is a ratio from 0 to 1, and a cost is in US dollars at list prices. A p5
 | `context-peak`                | tokens | The largest context of any call in a run                                       | Claude Code |
 | `compactions`                 | count  | Compactions in the runs, by seat                                               | Claude Code |
 | `cache-write-1h-share`        | ratio  | The share of cache writes with the one-hour lifetime                           | Claude Code |
-| `session-cost`                | usd    | Cost of the runs, subagents included, from the transcripts                     | Claude Code |
+| `session-cost`                | usd    | Cost of the runs, subagents included, from the transcripts, where it's known   | Claude Code |
 | `subagent-cost-share`         | ratio  | The subagents' share of that cost                                              | Claude Code |
+| `sessions-cost-unknown`       | count  | Sessions whose cost is unknown: a call on a model with no price                | Claude Code |
 | `forks`                       | count  | Subagents started as forks of the session                                      | Claude Code |
 | `agents-md-reads-per-run`     | count  | Reads of an AGENTS.md per run                                                  | Claude Code |
 | `skill-loads-per-run`         | count  | Skill loads per run                                                            | Claude Code |

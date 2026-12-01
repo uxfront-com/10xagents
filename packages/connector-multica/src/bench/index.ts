@@ -12,7 +12,7 @@ import { measureVerdicts, VERDICT_METRICS } from "./verdicts.ts";
 export { REQUEST_METRICS, TIMING_METRICS, VERDICT_METRICS };
 export type { BenchSource } from "./read.ts";
 export type { RequestRow } from "./requests.ts";
-export type { CycleRow, RunRow } from "./timing.ts";
+export type { CycleRow, RunRow, UnpricedRow } from "./timing.ts";
 export type { VerdictRow } from "./verdicts.ts";
 
 /** Every metric the Multica connector reports. */
@@ -35,6 +35,7 @@ export const benchFrom = async (source: BenchSource, query: BenchQuery): Promise
       requests: requests.rows,
       runs: timing.runs,
       cycles: timing.cycles,
+      unpriced: timing.unpriced,
       verdicts: verdicts.rows,
     },
     notes: [...source.notes, ...requests.notes, ...timing.notes, ...verdicts.notes],

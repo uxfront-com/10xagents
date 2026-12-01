@@ -22,10 +22,17 @@ const user = (timestamp: string, text: string) => ({
   cwd: CWD,
   message: { role: "user", content: text },
 });
-const call = (timestamp: string, id: string, usage: object, content: object[] = []) => ({
+const call = (
+  timestamp: string,
+  id: string,
+  usage: object,
+  content: object[] = [],
+  /** `null` writes a call with no model name. */
+  model: string | null = "claude-opus-5-5",
+) => ({
   type: "assistant",
   timestamp,
-  message: { id, model: "claude-opus-5-5", usage, content },
+  message: { id, ...(model === null ? {} : { model }), usage, content },
 });
 const toolUse = (id: string, name: string, input: object) => ({
   type: "tool_use",
@@ -121,6 +128,67 @@ const value = (metrics: MetricResult[], id: string, by?: Record<string, string>)
     (metric) =>
       metric.id === id && JSON.stringify(metric.by ?? null) === JSON.stringify(by ?? null),
   )?.value;
+
+const LUNA = "gpt-6-luna";
+/** 1,000 input, 2,000 output, 3,000 cache read and 4,000 cache write tokens. */
+const lunaUsage = {
+  input_tokens: 1000,
+  output_tokens: 2000,
+  cache_read_input_tokens: 3000,
+  cache_creation_input_tokens: 4000,
+};
+
+/**
+ * Writes sessions to a projects folder, each in a working directory whose brief names its seat,
+ * with its main lines and its subagent's lines.
+ */
+const writeSessions = (
+  sessions: { id: string; seat: string; main: object[]; subagent?: object[] }[],
+): string => {
+  const home = tempDir();
+  const runs = join(home, "projects", "-runs-multica-workspaces-profile-team");
+  mkdirSync(runs, { recursive: true });
+  for (const { id, seat, main, subagent: sub } of sessions) {
+    const cwd = join(home, "work", id);
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(join(cwd, "CLAUDE.md"), `**You are: ${seat}**\n`);
+    const lines = main.map((e) => JSON.stringify({ ...e, cwd }));
+    writeFileSync(join(runs, `${id}.jsonl`), lines.join("\n"));
+    if (sub) {
+      mkdirSync(join(runs, id, "subagents"), { recursive: true });
+      writeFileSync(
+        join(runs, id, "subagents", "agent-a.jsonl"),
+        sub.map((e) => JSON.stringify(e)).join("\n"),
+      );
+    }
+  }
+  return home;
+};
+
+/**
+ * QA's two sessions, one priced ($4 own, $2 subagent) and one whose subagent called gpt-6-luna,
+ * and the Writer's one session, on usage with no model name.
+ */
+const unpricedSessions = () =>
+  writeSessions([
+    {
+      id: "priced",
+      seat: "QA",
+      main: [user(at(2), "Start."), call(at(2, 1), "p1", { input_tokens: 1e6 })],
+      subagent: [call(at(2, 2), "p2", { output_tokens: 1e5 })],
+    },
+    {
+      id: "mixed",
+      seat: "QA",
+      main: [user(at(3), "Start."), call(at(3, 1), "x1", { input_tokens: 1e6 })],
+      subagent: [call(at(3, 2), "x2", lunaUsage, [], LUNA)],
+    },
+    {
+      id: "nameless",
+      seat: "Writer",
+      main: [user(at(4), "Start."), call(at(4, 1), "n1", { input_tokens: 10 }, [], null)],
+    },
+  ]);
 
 describe("the Claude Code collector", () => {
   it("reads $CLAUDE_CONFIG_DIR/projects, else ~/.claude/projects", () => {
@@ -243,6 +311,142 @@ describe("the Claude Code collector", () => {
         outputs: { "Read a .md file": { count: 1, chars: 1_500_000, max: 1_500_000 } },
       },
     ]);
+  });
+
+  it("prices Fable 5.2 at its own rates", async () => {
+    const million = 1e6;
+    const home = writeSessions([
+      {
+        id: "fable",
+        seat: "Advisor",
+        main: [
+          user(at(2), "Start."),
+          call(
+            at(2, 1),
+            "f1",
+            {
+              input_tokens: million,
+              output_tokens: million,
+              cache_read_input_tokens: million,
+              cache_creation_input_tokens: million,
+              cache_creation: { ephemeral_5m_input_tokens: million },
+            },
+            [],
+            "claude-fable-5-2",
+          ),
+        ],
+      },
+    ]);
+    const collected = await claudeCodeCollector({ env: { CLAUDE_CONFIG_DIR: home } }).collect(
+      query(),
+    );
+    expect(sessionsOf(collected)[0]).toMatchObject({ usage: { cost: 58.2 }, unpriced: [] });
+
+    // A one-hour write costs twice the input price: $16 per million.
+    const hour = writeSessions([
+      {
+        id: "fable-1h",
+        seat: "Advisor",
+        main: [
+          user(at(2), "Start."),
+          call(
+            at(2, 1),
+            "f2",
+            {
+              cache_creation_input_tokens: million,
+              cache_creation: { ephemeral_1h_input_tokens: million },
+            },
+            [],
+            "claude-fable-5-2",
+          ),
+        ],
+      },
+    ]);
+    const later = await claudeCodeCollector({ env: { CLAUDE_CONFIG_DIR: hour } }).collect(query());
+    expect(sessionsOf(later)[0]).toMatchObject({ usage: { cost: 16 } });
+  });
+
+  it("leaves a session's cost unknown when a call used a model with no price", async () => {
+    const collected = await claudeCodeCollector({
+      env: { CLAUDE_CONFIG_DIR: unpricedSessions() },
+    }).collect(query());
+    const sessions = sessionsOf(collected);
+    expect(sessions.find((row) => row.session === "mixed")).toMatchObject({
+      usage: { cost: 4, input: 1e6 },
+      subagents: { models: [LUNA], usage: { cost: null, input: 1000, write5m: 4000 } },
+      unpriced: [LUNA],
+    });
+    expect(sessions.find((row) => row.session === "nameless")).toMatchObject({
+      usage: { cost: null, input: 10 },
+      unpriced: [null],
+    });
+    expect(sessions.find((row) => row.session === "priced")).toMatchObject({ unpriced: [] });
+
+    const { metrics } = collected;
+    // Only the priced session counts: $4 own and $2 from its subagent.
+    expect(value(metrics, "session-cost", { seat: "QA" })).toBeCloseTo(6, 12);
+    expect(value(metrics, "subagent-cost-share", { seat: "QA" })).toBeCloseTo(2 / 6, 12);
+    expect(value(metrics, "sessions-cost-unknown", { seat: "QA" })).toBe(1);
+    expect(value(metrics, "session-cost", { seat: "Writer" })).toBeNull();
+    expect(value(metrics, "subagent-cost-share", { seat: "Writer" })).toBeNull();
+    expect(value(metrics, "sessions-cost-unknown", { seat: "Writer" })).toBe(1);
+
+    expect(collected.rows?.unpriced).toEqual([
+      {
+        model: LUNA,
+        sessions: ["mixed"],
+        seats: { QA: 1 },
+        usage: { input: 1000, output: 2000, cacheRead: 3000, cacheWrite: 4000 },
+      },
+      {
+        model: null,
+        sessions: ["nameless"],
+        seats: { Writer: 1 },
+        usage: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ]);
+    expect(collected.notes).toEqual([
+      "No price for gpt-6-luna in the transcripts: 1 session (QA 1), with 1,000 input, 2,000 output, 3,000 cache read and 4,000 cache write tokens. Its cost is in no figure above, and a newer 10xagents may have its price.",
+      "No price for usage with no model name in the transcripts: 1 session (Writer 1), with 10 input, 0 output, 0 cache read and 0 cache write tokens. Its cost is in no figure above.",
+    ]);
+  });
+
+  it("names a session with no price once, though its runs fall in two segments", async () => {
+    const home = writeSessions([
+      {
+        id: "split",
+        seat: "QA",
+        main: [
+          user(at(2), "Start."),
+          call(at(2, 1), "s1", lunaUsage, [], LUNA),
+          user(at(5), "Fix it."),
+          call(at(5, 1), "s2", lunaUsage, [], LUNA),
+          call(at(5, 2), "s3", { input_tokens: 5 }),
+        ],
+      },
+    ]);
+    const log = [
+      { target: "t", setupHash: "aaa", sources: ["."], time: at(1) },
+      { target: "t", setupHash: "bbb", sources: ["."], time: at(4) },
+    ];
+    const collected = await claudeCodeCollector({ env: { CLAUDE_CONFIG_DIR: home } }).collect(
+      query(compareSplit("t", log, ["aaa", "bbb"], UNTIL)),
+    );
+    expect(sessionsOf(collected)).toMatchObject([
+      { segment: "aaa", usage: { cost: null } },
+      { segment: "bbb", usage: { cost: null } },
+    ]);
+    expect(collected.rows?.unpriced).toEqual([
+      {
+        model: LUNA,
+        sessions: ["split"],
+        seats: { QA: 1 },
+        usage: { input: 2000, output: 4000, cacheRead: 6000, cacheWrite: 8000 },
+      },
+    ]);
+    expect(collected.notes?.[0]).toMatch(
+      /^No price for gpt-6-luna in the transcripts: 1 session \(QA 1\), with 2,000 input/,
+    );
   });
 
   it("reports nothing, and says why, without a projects folder", async () => {

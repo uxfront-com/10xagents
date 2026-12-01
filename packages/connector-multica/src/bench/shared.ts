@@ -52,8 +52,8 @@ export const collector = (segment: string) => {
 
 /**
  * Dollars per million tokens at Anthropic's list prices, as Multica's own table has them
- * (`server/internal/metrics/pricing.go`), with five-minute cache writes. A model it doesn't know is
- * priced as Opus 5.5.
+ * (`server/internal/metrics/pricing.go`), with five-minute cache writes. A model it doesn't know
+ * gets no cost, never another model's, as Multica does.
  */
 export const PRICES: Readonly<
   Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>
@@ -62,30 +62,43 @@ export const PRICES: Readonly<
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
   "claude-fable-5-1": { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
+  "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
 };
 
-/** Prices usage, and remembers the models it had to price as Opus 5.5. */
-export const pricer = () => {
-  const unpriced = new Set<string>();
-  const costOf = (entries: readonly Usage[]): number =>
-    entries.reduce((total, u) => {
-      const key = Object.keys(PRICES).find((k) => (u.model ?? "").includes(k));
-      if (!key) unpriced.add(u.model || "unnamed");
-      const p = PRICES[key ?? "claude-opus-5-5"] ?? {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-      };
-      const tokens =
-        (u.input_tokens ?? 0) * p.input +
+/** The price of the first table key `model` contains, if any. */
+const priceOf = (model: string | null | undefined) => {
+  const key = Object.keys(PRICES).find((k) => (model ?? "").includes(k));
+  return key === undefined ? undefined : PRICES[key];
+};
+
+/** Usage entries' cost, or `null` when any of them is on a model with no price. */
+export const costOf = (entries: readonly Usage[]): number | null => {
+  let total = 0;
+  for (const u of entries) {
+    const p = priceOf(u.model);
+    if (!p) return null;
+    total +=
+      ((u.input_tokens ?? 0) * p.input +
         (u.output_tokens ?? 0) * p.output +
         (u.cache_read_tokens ?? 0) * p.cacheRead +
-        (u.cache_write_tokens ?? 0) * p.cacheWrite;
-      return total + tokens / 1e6;
-    }, 0);
-  return { costOf, unpriced };
+        (u.cache_write_tokens ?? 0) * p.cacheWrite) /
+      1e6;
+  }
+  return total;
 };
+
+/**
+ * The models of `entries` with no price, each once, sorted by name, and `null` last for usage
+ * with no model name.
+ */
+export const unpricedOf = (entries: readonly Usage[]): (string | null)[] =>
+  [...new Set(entries.filter((u) => !priceOf(u.model)).map((u) => u.model || null))].toSorted(
+    byModel,
+  );
+
+/** Orders model names by name, with `null`, usage with no model name, last. */
+export const byModel = (a: string | null, b: string | null): number =>
+  a === null ? (b === null ? 0 : 1) : b === null ? -1 : a.localeCompare(b);
 
 /** A comment's or summary's first words, without the heading marks and emoji before them. */
 export const heading = (text: string | null | undefined): string =>
@@ -102,9 +115,11 @@ export const BUILT_IN_STEPS: ReadonlySet<string> = new Set([
   "cancelled",
 ]);
 
-/** A run's cost: unknown when it ran without reporting usage, and nothing when it never started. */
+/**
+ * A run's cost: unknown when it ran without reporting usage or used a model with no price, and
+ * nothing when it never started.
+ */
 export const runCost = (
   usage: readonly Usage[] | null | undefined,
   started: boolean,
-  costOf: (entries: readonly Usage[]) => number,
 ): number | null => (usage?.length ? costOf(usage) : started ? null : 0);
