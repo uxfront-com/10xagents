@@ -7,7 +7,7 @@ import type { ColumnNames } from "./contract.ts";
 import { BUILT_IN_TEMPLATES } from "./default-template.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import type { LoadedAgent, Setup, Skill, SourceText, Template, Trait } from "./loader.ts";
-import type { Scalar, Target, Workflow } from "./schema.ts";
+import type { Scalar, Target, TraitRef, Workflow } from "./schema.ts";
 import { interpolate, joinBlocks, normalize } from "./text.ts";
 import type { Scope } from "./text.ts";
 
@@ -100,6 +100,8 @@ const TRAIT_KEY = /^traits\.([^.]+)$/;
 const GLOBAL_PLACEHOLDER = /\{\{\s*global\s*\}\}/;
 const SLOT_PLACEHOLDER = /\{\{\s*slot:([^{}\s]*)\s*\}\}/g;
 
+const traitId = (ref: TraitRef): string => (typeof ref === "string" ? ref : ref.id);
+
 /** Drops a block's blank first lines and trailing whitespace, keeping its indentation. */
 const trimBlock = (block: string): string => block.replace(/^(?:[ \t]*\n)+/, "").trimEnd();
 
@@ -183,13 +185,17 @@ export const renderTarget = (
       pieces.map((piece) => interpolate(piece.text, scope, report(piece.file, piece.field))),
     );
 
-  // Agents.
+  // Agents, and the traits the target adds to each, with the entry's index.
+  const agentIds = target.agents.map((entry) => (typeof entry === "string" ? entry : entry.id));
   const agents: LoadedAgent[] = [];
-  target.agents.forEach((id, index) => {
-    if (target.agents.indexOf(id) !== index) {
+  const targetTraits = new Map<string, { index: number; traits: readonly TraitRef[] }>();
+  target.agents.forEach((entry, index) => {
+    const id = agentIds[index] ?? "";
+    if (agentIds.indexOf(id) !== index) {
       atTarget(`agents[${index}]`, `lists ${id} twice`);
       return;
     }
+    if (typeof entry !== "string") targetTraits.set(id, { index, traits: entry.traits });
     const agent = setup.agents.get(id);
     if (agent) agents.push(agent);
     else if (!setup.broken.has(`agent:${id}`)) {
@@ -217,7 +223,7 @@ export const renderTarget = (
     for (const column of loadedWorkflow.workflow.columns) {
       const handler = column.handoff.startsWith("agent:") ? column.handoff.slice(6) : undefined;
       for (const agent of [...(handler ? [handler] : []), ...(column.builders ?? [])]) {
-        if (setup.agents.has(agent) && !target.agents.includes(agent)) {
+        if (setup.agents.has(agent) && !agentIds.includes(agent)) {
           atTarget(
             `workflows[${index}]`,
             `column ${column.key} of workflow ${id} names agent ${agent}, which agents doesn't list`,
@@ -320,24 +326,21 @@ export const renderTarget = (
       }
       fill(slot, interpolate(text, agentScope, report(file, `sections.${slot}`)));
     }
-    agent.traits.forEach((ref, index) => {
-      const id = typeof ref === "string" ? ref : ref.id;
+    /** Adds one trait's text to its slot, reporting errors at `field` of `at`. */
+    const addTrait = (ref: TraitRef, at: string, field: string) => {
+      const id = traitId(ref);
       const given = typeof ref === "string" ? {} : ref.params;
       const trait = findTrait(id);
       if (!trait) {
         if (!setup.broken.has(`trait:${id}`)) {
-          diagnostics.add(
-            file,
-            `traits[${index}]`,
-            `no trait ${id} in targets/${slug}/traits/ or traits/`,
-          );
+          diagnostics.add(at, field, `no trait ${id} in targets/${slug}/traits/ or traits/`);
         }
         return;
       }
       if (!template.slots.has(trait.section)) {
         diagnostics.add(
-          file,
-          `traits[${index}]`,
+          at,
+          field,
           `trait ${id} fills slot ${trait.section}, which template ${template.id} doesn't have`,
         );
         return;
@@ -346,19 +349,15 @@ export const renderTarget = (
       for (const [param, value] of Object.entries(given)) {
         const decl = trait.params[param];
         if (!decl) {
-          diagnostics.add(
-            file,
-            `traits[${index}].params.${param}`,
-            `trait ${id} has no param ${param}`,
-          );
+          diagnostics.add(at, `${field}.params.${param}`, `trait ${id} has no param ${param}`);
         } else if (typeof value !== decl.type) {
-          diagnostics.add(file, `traits[${index}].params.${param}`, `must be a ${decl.type}`);
+          diagnostics.add(at, `${field}.params.${param}`, `must be a ${decl.type}`);
         } else values[param] = value;
       }
       for (const [param, decl] of Object.entries(trait.params)) {
         if (Object.hasOwn(given, param)) continue;
         if (decl.default === undefined) {
-          diagnostics.add(file, `traits[${index}].params`, `trait ${id} needs param ${param}`);
+          diagnostics.add(at, `${field}.params`, `trait ${id} needs param ${param}`);
           // A stand-in, so the trait's own text doesn't report the same param again.
           values[param] = "";
         } else values[param] = decl.default;
@@ -369,6 +368,20 @@ export const renderTarget = (
         text: trait.body,
       });
       fill(trait.section, renderPieces(pieces, { ...agentScope, params: { trait: id, values } }));
+    };
+    agent.traits.forEach((ref, index) => addTrait(ref, file, `traits[${index}]`));
+    // The target's traits come after the agent's own, through the same path.
+    const has = new Set(agent.traits.map(traitId));
+    const added = targetTraits.get(agent.id);
+    added?.traits.forEach((ref, index) => {
+      const field = `agents[${added.index}].traits[${index}]`;
+      const id = traitId(ref);
+      if (has.has(id)) {
+        atTarget(field, `agent ${agent.id} already has trait ${id}`);
+        return;
+      }
+      has.add(id);
+      addTrait(ref, loaded.file, field);
     });
 
     const slotText = new Map<string, string>();
@@ -476,7 +489,7 @@ export const renderTarget = (
   let squad: RenderedSquad | undefined;
   if (target.squad) {
     const { name, leader } = target.squad;
-    if (!target.agents.includes(leader)) {
+    if (!agentIds.includes(leader)) {
       atTarget("squad.leader", `${leader} is not one of the target's agents`);
     }
     const source =

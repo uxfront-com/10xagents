@@ -124,7 +124,7 @@ traits:
 
 ### Traits
 
-An opt-in trait is Markdown whose frontmatter names the slot it fills and declares its params. An agent that lists it gets its text in that slot, after the agent's own `sections` text and any trait listed before it:
+An opt-in trait is Markdown whose frontmatter names the slot it fills and declares its params. An agent that lists it, or that a target gives it, gets its text in that slot, after the agent's own `sections` text and any trait listed before it:
 
 ```md
 ---
@@ -183,7 +183,11 @@ id: example
 workspace: my-workspace
 connector: multica
 workflows: [request]
-agents: [dispatcher, planner, builder, qa]
+agents:
+  - dispatcher
+  - planner
+  - builder
+  - { id: qa, traits: [merge-on-pass] }
 vars:
   owner: Sam Lee
 squad:
@@ -194,19 +198,23 @@ overrides:
   traits.global.01-owner: { append: overrides/owner-extra.md }
 ```
 
-| Field       | What it holds                                                                                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------------- |
-| `id`        | The target's slug, matching its folder name                                                                    |
-| `workspace` | The platform's workspace. The default is the target's `id`                                                     |
-| `connector` | The connector's id, like `multica`                                                                             |
-| `template`  | The template for every agent that names none                                                                   |
-| `workflows` | The workflows the target uses, in order                                                                        |
-| `agents`    | The agents the target syncs. Every agent a column hands off to has to be listed                                |
-| `vars`      | Values the texts reference as `{{vars.<name>}}`. The Multica connector reads `vars.owner` for `handoff: owner` |
-| `squad`     | `name`, `leader` and an optional `instructions` file, which replaces `squad.md`                                |
-| `overrides` | Text that replaces or extends a step or a trait for this target only                                           |
+| Field       | What it holds                                                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | The target's slug, matching its folder name                                                                                                                         |
+| `workspace` | The platform's workspace. The default is the target's `id`                                                                                                          |
+| `connector` | The connector's id, like `multica`                                                                                                                                  |
+| `template`  | The template for every agent that names none                                                                                                                        |
+| `workflows` | The workflows the target uses, in order                                                                                                                             |
+| `agents`    | The agents the target syncs, each as an id, or as `{ id, traits }` to give it opt-in traits in this target only. Every agent a column hands off to has to be listed |
+| `vars`      | Values the texts reference as `{{vars.<name>}}`. The Multica connector reads `vars.owner` for `handoff: owner`                                                      |
+| `squad`     | `name`, `leader` and an optional `instructions` file, which replaces `squad.md`                                                                                     |
+| `overrides` | Text that replaces or extends a step or a trait for this target only                                                                                                |
 
 An override's key is `workflows.<id>.steps.<column>`, `traits.<id>` or `traits.global.<id>`, and its value is `{ replace: <file> }` or `{ append: <file> }`, with a path from the target's folder that stays inside the setup. `append` adds the file's text after the original, with a blank line between them. Each override must change something that exists, so a typo in a key fails `validate` instead of doing nothing.
+
+An override must be an `append`, or a `replace` that really changes behaviour. Never copy a file to change a name or a pronoun: a var does that, and a copy drifts from the original with every change made to it.
+
+A target's traits let it choose a behaviour without a copy of the agent, like how `qa` merges in one workspace. They come after the agent's own traits, in the same slots, with the same params and overrides, and the trait resolves in the target's folder first, then the setup's. `validate` reports their errors against `target.yaml`, like `agents[3].traits[0]: no trait merge-on-pass in targets/example/traits/ or traits/`, and refuses a trait the agent already has.
 
 ### References in text
 

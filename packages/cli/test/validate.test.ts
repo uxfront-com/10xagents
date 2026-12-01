@@ -48,6 +48,14 @@ const withDescription = (text: string) =>
     agent(okSections).replace("description: An agent for tests.", `description: "${text}"`),
   );
 
+/** The base setup, with the target's `agents` set to `agents`. */
+const withTargetAgents = (agents: string, extra: Record<string, string> = {}) => ({
+  ...baseSetup(),
+  "targets/t/target.yaml": `id: t\nconnector: fake\nworkflows: [flow]\nagents: ${agents}\n`,
+  ...extra,
+});
+const calmTone = { "traits/tone.md": "---\nsection: role\n---\nCalm.\n" };
+
 describe("validate", () => {
   it("passes the ok fixture", () => {
     expect(validate(join(FIXTURES, "ok"))).toEqual([]);
@@ -325,6 +333,55 @@ describe("validate", () => {
       ).toEqual([
         "templates/default.md: slots.handback: is never placed: the body has no {{slot:handback}}",
         "templates/default.md: body: {{slot:other}} is not a slot of the template",
+      ]);
+    });
+  });
+
+  describe("a target's traits for an agent", () => {
+    it("reports an unknown trait against target.yaml", () => {
+      expect(errorsOf(withTargetAgents("[alpha, { id: beta, traits: [nope] }]"))).toEqual([
+        "targets/t/target.yaml: agents[1].traits[0]: no trait nope in targets/t/traits/ or traits/",
+      ]);
+    });
+
+    it("reports a missing required param against target.yaml", () => {
+      const files = withTargetAgents("[alpha, { id: beta, traits: [tone] }]", {
+        "traits/tone.md": "---\nsection: role\nparams: { level: number }\n---\nCalm.\n",
+      });
+      expect(errorsOf(files)).toEqual([
+        "targets/t/target.yaml: agents[1].traits[0].params: trait tone needs param level",
+      ]);
+    });
+
+    it("reports an agent listed twice, once as an id and once with traits", () => {
+      expect(
+        errorsOf(withTargetAgents("[alpha, beta, { id: beta, traits: [tone] }]", calmTone)),
+      ).toEqual(["targets/t/target.yaml: agents[2]: lists beta twice"]);
+    });
+
+    it("reports a trait the agent already has, or that the entry sets twice", () => {
+      const beta = baseSetup()["agents/beta.yaml"]?.replace(
+        "concurrency: 1",
+        "concurrency: 1\ntraits: [tone]",
+      );
+      expect(
+        errorsOf(
+          withTargetAgents("[{ id: alpha, traits: [tone, tone] }, { id: beta, traits: [tone] }]", {
+            ...calmTone,
+            "agents/beta.yaml": beta ?? "",
+          }),
+        ),
+      ).toEqual([
+        "targets/t/target.yaml: agents[0].traits[1]: agent alpha already has trait tone",
+        "targets/t/target.yaml: agents[1].traits[0]: agent beta already has trait tone",
+      ]);
+    });
+
+    it("refuses an entry without traits, or with an unknown field", () => {
+      const error = "targets/t/target.yaml: agents[1]: must be an agent id, or { id, traits }";
+      expect(errorsOf(withTargetAgents("[alpha, { id: beta }]"))).toEqual([error]);
+      expect(errorsOf(withTargetAgents("[alpha, { id: beta, traits: [], extra: 1 }]"))).toEqual([
+        error,
       ]);
     });
   });
