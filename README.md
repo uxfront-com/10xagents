@@ -359,7 +359,9 @@ The Multica connector starts their summaries with `!` and `·`. `data` carries w
 
 The window is the last 30 days unless you pass `--since` and `--until`. `--cutover` splits it at the moment you changed the setup, into `before`, `across` and `after`, and `--compare` splits it by the setup hashes that `sync` logs. The [CLI's README](packages/cli/README.md#bench) has every flag.
 
-A share is a ratio from 0 to 1, and a p50 is the median. A cost is in US dollars at the model's own list price. When `bench` has no price for a model, that usage gets no cost rather than another model's: a run or session with any of it reads `n/a`, the totals count only what's known, and `runs-cost-unknown` and `sessions-cost-unknown` say how many they leave out. A note names each model with its runs or sessions, seats and tokens, and with `--format json` the same numbers are in each source's `unpriced` rows. A newer `10xagents`, or a newer connector, may have the price.
+A share is a ratio from 0 to 1, and a p50 is the median. A cost is in US dollars at the model's own list price.
+
+When `bench` has no price for a model, that usage gets no cost rather than another model's: a run or session with any of it reads `n/a`, the totals count only what's known, and `runs-cost-unknown` and `sessions-cost-unknown` say how many they leave out. A note names each model with its runs or sessions, seats and tokens, and with `--format json` the same numbers are in each source's `unpriced` rows. A newer `10xagents`, or a newer connector, may have the price.
 
 ### Outcome
 
