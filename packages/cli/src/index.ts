@@ -80,7 +80,16 @@ export type {
   RenderOptions,
 } from "./render.ts";
 export { MAX_DESCRIPTION } from "./schema.ts";
-export type { Agent, Column, Override, Scalar, Target, TraitRef, Workflow } from "./schema.ts";
+export type {
+  Agent,
+  Column,
+  Override,
+  Scalar,
+  Target,
+  TargetAgent,
+  TraitRef,
+  Workflow,
+} from "./schema.ts";
 export { formatSource, parseSource, SourceError } from "./source.ts";
 export type { BundledSource, GitHubSource, LocalSource, Source } from "./source.ts";
 export { validateSetup } from "./validate.ts";

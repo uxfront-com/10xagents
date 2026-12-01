@@ -26,6 +26,7 @@ const globals: Files = {
 };
 
 const ALPHA = baseSetup()["agents/alpha.yaml"] ?? "";
+const BETA = baseSetup()["agents/beta.yaml"] ?? "";
 
 /** A template that titles the prompt with `title`. */
 const titled = (title: string) =>
@@ -142,6 +143,48 @@ describe("render", () => {
     expect(promptOf(rendered, "alpha")).toContain(
       "## How you work\n\nOwn text.\n\nSecond.\n\nTone dry, 2, false, none.\n\n## What",
     );
+  });
+
+  it("adds a target's traits to that agent only, after its own", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "agents/beta.yaml": BETA.replace("concurrency: 1", "concurrency: 1\ntraits: [first]"),
+      "traits/first.md": "---\nsection: role\n---\nFirst.\n",
+      "traits/tone.md":
+        "---\nsection: role\nparams: { greeting: { type: string, default: Hi } }\n---\n{{params.greeting}} there.\n",
+      "targets/t/target.yaml": [
+        "id: t",
+        "connector: fake",
+        "workflows: [flow]",
+        "agents: [alpha, { id: beta, traits: [tone] }]",
+        "squad: { name: S, leader: beta }",
+        "",
+      ].join("\n"),
+    });
+    expect(promptOf(rendered, "beta")).toContain("You're the Beta.\n\nFirst.\n\nHi there.");
+    expect(promptOf(rendered, "alpha")).not.toContain("Hi there.");
+    expect(rendered.squad?.leader).toBe("beta");
+  });
+
+  it("gives a target's trait its params and the target's override of it", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "traits/tone.md":
+        "---\nsection: role\nparams: { greeting: string }\n---\n{{params.greeting}}.\n",
+      "targets/t/more.md": "More.\n",
+      "targets/t/target.yaml": [
+        "id: t",
+        "connector: fake",
+        "workflows: [flow]",
+        "agents:",
+        "  - alpha",
+        "  - { id: beta, traits: [{ id: tone, params: { greeting: Hello } }] }",
+        "overrides:",
+        "  traits.tone: { append: more.md }",
+        "",
+      ].join("\n"),
+    });
+    expect(promptOf(rendered, "beta")).toContain("You're the Beta.\n\nHello.\n\nMore.");
   });
 
   it("ends without a trailing newline, whatever the sources end with", () => {

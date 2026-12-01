@@ -111,13 +111,20 @@ const OverrideSchema = v.union(
 );
 export type Override = v.InferOutput<typeof OverrideSchema>;
 
+/** An agent a target lists: its id, or `{ id, traits }` to add opt-in traits in this target. */
+const TargetAgentSchema = v.union(
+  [Id, v.strictObject({ id: Id, traits: v.array(TraitRefSchema) })],
+  "must be an agent id, or { id, traits }",
+);
+export type TargetAgent = v.InferOutput<typeof TargetAgentSchema>;
+
 export const TargetSchema = v.strictObject({
   id: Id,
   workspace: v.optional(Text),
   connector: Id,
   template: v.optional(Id),
   workflows: v.optional(v.array(Id), []),
-  agents: v.array(Id),
+  agents: v.array(TargetAgentSchema),
   vars: v.optional(
     v.record(v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]+$/, "must be a plain name")), Scalar),
     {},
