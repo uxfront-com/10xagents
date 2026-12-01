@@ -5,6 +5,7 @@ import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { METRICS } from "../src/bench/catalogue.ts";
+import { CLAUDE_CODE_METRICS, claudeCodeCollector } from "../src/bench/claude-code.ts";
 import type { BenchReport } from "../src/bench/run.ts";
 import { formatValue } from "../src/bench/run.ts";
 import { compareSplit, cutoverSplit, parseMoment, wholeSplit } from "../src/bench/split.ts";
@@ -12,7 +13,7 @@ import { hashAt, matchHash, readSyncLog } from "../src/bench/sync-log.ts";
 import type { BenchQuery, BenchResult, Collector, Connector } from "../src/contract.ts";
 import { createMain } from "../src/main.ts";
 import { ConnectorError } from "../src/registry.ts";
-import { baseSetup, writeSetup } from "./helpers.ts";
+import { baseSetup, tempDir, writeSetup } from "./helpers.ts";
 
 const NOW = Date.parse("2026-11-20T12:00:00Z");
 
@@ -187,6 +188,46 @@ describe("bench", () => {
       value: null,
       source: "multica",
     });
+  });
+
+  it("bench exits 0 and notes a model with no price", async () => {
+    const home = tempDir();
+    const project = join(home, "projects", "-runs");
+    mkdirSync(project, { recursive: true });
+    const lines = [
+      {
+        type: "user",
+        timestamp: "2026-11-05T00:00:00Z",
+        message: { role: "user", content: "Start." },
+      },
+      {
+        type: "assistant",
+        timestamp: "2026-11-05T00:01:00Z",
+        message: { id: "m1", model: "gpt-6-luna", usage: { input_tokens: 1000 } },
+      },
+    ];
+    writeFileSync(join(project, "s1.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n"));
+    const args = ["--dir", ".", "--since", "2026-11-01", "--until", "2026-11-10T12:00"];
+    const collector = claudeCodeCollector({ env: { CLAUDE_CONFIG_DIR: home } });
+    expect(
+      await bench(targetOnly(), [...args, "--format", "json"], fakeConnector(), [collector]),
+    ).toBe(0);
+    const result = report();
+    expect(result.notes).toContainEqual(
+      expect.stringMatching(/^No price for gpt-6-luna in the transcripts: 1 session/),
+    );
+    expect(result.metrics.find((metric) => metric.id === "sessions-cost-unknown")).toMatchObject({
+      value: 1,
+      source: "claude-code",
+    });
+    expect(result.metrics.find((metric) => metric.id === "session-cost")).toMatchObject({
+      value: null,
+    });
+  });
+
+  it("has every metric the Claude Code collector reports in the catalogue", () => {
+    const known = new Set(METRICS.map((metric) => metric.id));
+    expect(CLAUDE_CODE_METRICS.filter((id) => !known.has(id))).toEqual([]);
   });
 
   it("keeps the collectors' rows and notes beside the connector's", async () => {

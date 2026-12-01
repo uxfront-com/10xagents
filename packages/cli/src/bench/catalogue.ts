@@ -100,6 +100,8 @@ export const METRICS: readonly MetricDefinition[] = [
     "run-cost": "Known cost of the runs that started, in all",
   }),
   ...define("cost-time", "count", {
+    "runs-cost-unknown":
+      "Runs that started whose cost is unknown: no usage, or a model with no price",
     "failure-causes": "Failed runs, by seat and reason",
     "peak-concurrent-runs": "The most runs of one seat running at once",
     "review-cycles": "Review cycles, from a delivery to its verdict, that start in the window",
@@ -130,12 +132,13 @@ export const METRICS: readonly MetricDefinition[] = [
     "cache-write-1h-share": "The share of cache writes with the one-hour lifetime",
   }),
   ...define("context", "usd", {
-    "session-cost": "Cost of the runs, subagents included, from the transcripts",
+    "session-cost": "Cost of the runs, subagents included, from the transcripts, where it's known",
   }),
   ...define("context", "ratio", {
     "subagent-cost-share": "The subagents' share of that cost",
   }),
   ...define("context", "count", {
+    "sessions-cost-unknown": "Sessions whose cost is unknown: a call on a model with no price",
     forks: "Subagents started as forks of the session",
     "agents-md-reads-per-run": "Reads of an AGENTS.md per run",
     "skill-loads-per-run": "Skill loads per run",

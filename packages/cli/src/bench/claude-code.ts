@@ -19,7 +19,10 @@ import { StringDecoder } from "node:string_decoder";
 import type { BenchQuery, BenchResult, Collector, MetricResult } from "../contract.ts";
 import { pct, sorted, sum, value } from "./stats.ts";
 
-/** Dollars per million tokens at Anthropic's list prices, as Multica's price table has them. */
+/**
+ * Dollars per million tokens at Anthropic's list prices, as Multica's price table has them. A model
+ * it doesn't know gets no cost, never another model's.
+ */
 export const TRANSCRIPT_PRICES: Readonly<
   Record<string, { input: number; output: number; cacheRead: number }>
 > = {
@@ -27,8 +30,8 @@ export const TRANSCRIPT_PRICES: Readonly<
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
   "claude-fable-5-1": { input: 10, output: 50, cacheRead: 0.25 },
+  "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.2 },
 };
-const FALLBACK_MODEL = "claude-opus-5-5";
 
 export const CLAUDE_CODE_METRICS = [
   "sessions",
@@ -42,6 +45,7 @@ export const CLAUDE_CODE_METRICS = [
   "cache-write-1h-share",
   "session-cost",
   "subagent-cost-share",
+  "sessions-cost-unknown",
   "forks",
   "agents-md-reads-per-run",
   "skill-loads-per-run",
@@ -102,7 +106,8 @@ export interface UsageSum {
   cacheRead: number;
   write5m: number;
   write1h: number;
-  cost: number;
+  /** `null` once a call is on a model with no price. */
+  cost: number | null;
 }
 
 interface Output {
@@ -128,6 +133,8 @@ export interface SessionRow {
   compactions: number;
   usage: UsageSum;
   subagents: { calls: number; models: string[]; usage: UsageSum };
+  /** The models of its and its subagents' calls with no price, and `null` for no model name. */
+  unpriced: (string | null)[];
   agentTypes: Record<string, number>;
   tools: Record<string, number>;
   outputs: Record<string, Output>;
@@ -144,6 +151,44 @@ const blank = (): UsageSum => ({
   write1h: 0,
   cost: 0,
 });
+
+/** The price of the first table key `model` contains, if any. */
+const priceOf = (model: string) => {
+  const key = Object.keys(TRANSCRIPT_PRICES).find((k) => model.includes(k));
+  return key === undefined ? undefined : TRANSCRIPT_PRICES[key];
+};
+
+/** Orders model names by name, with `null`, calls with no model name, last. */
+const byModel = (a: string | null, b: string | null): number =>
+  a === null ? (b === null ? 0 : 1) : b === null ? -1 : a.localeCompare(b);
+
+/** Adds a call's tokens to `total`, and its cost, which a model with no price makes unknown. */
+const addUsage = (total: UsageSum, usage: Usage, model: string): void => {
+  const p = priceOf(model);
+  const write = usage.cache_creation_input_tokens ?? 0;
+  const split = usage.cache_creation ?? {};
+  // Without a split, the write is counted as five-minute, the lower price.
+  const write1h = split.ephemeral_1h_input_tokens ?? 0;
+  const write5m = split.ephemeral_5m_input_tokens ?? write - write1h;
+  total.input += usage.input_tokens ?? 0;
+  total.output += usage.output_tokens ?? 0;
+  total.cacheRead += usage.cache_read_input_tokens ?? 0;
+  total.write5m += write5m;
+  total.write1h += write1h;
+  total.cost =
+    p && total.cost !== null
+      ? total.cost +
+        ((usage.input_tokens ?? 0) * p.input +
+          (usage.output_tokens ?? 0) * p.output +
+          (usage.cache_read_input_tokens ?? 0) * p.cacheRead +
+          write5m * p.input * 1.25 +
+          write1h * p.input * 2) /
+          1e6
+      : null;
+};
+
+/** A token count with its thousands separated, like `1,000`. */
+const thousands = (x: number): string => x.toLocaleString("en-US");
 
 const ms = (entry: Entry): number => Date.parse(entry.timestamp ?? "") || 0;
 const blocks = (entry: Entry): Block[] =>
@@ -430,8 +475,7 @@ const summarise = (
   segment: string,
   selected: (time: number) => boolean,
   inWindow: (time: number) => boolean,
-  addUsage: (sum: UsageSum, usage: Usage, model: string) => void,
-): SessionRow => {
+): { row: SessionRow; unpriced: Map<string | null, UsageSum> } => {
   const cwd = main.find((e) => e.cwd)?.cwd ?? "";
   const toolLabel = new Map<string, string>();
   const tools: Record<string, number> = {};
@@ -493,10 +537,19 @@ const summarise = (
     }
     if (e.type === "assistant") run.calls.push(e);
   }
+  // Each model with no price, with its tokens.
+  const unpriced = new Map<string | null, UsageSum>();
+  const addCall = (total: UsageSum, { usage, model }: { usage: Usage; model: string }): void => {
+    addUsage(total, usage, model);
+    if (priceOf(model)) return;
+    const tokens = unpriced.get(model || null) ?? blank();
+    addUsage(tokens, usage, model);
+    unpriced.set(model || null, tokens);
+  };
   const usage = blank();
   const runRows = runs.map((r) => {
     const calls = callsOf(r.calls);
-    for (const c of calls) addUsage(usage, c.usage, c.model);
+    for (const c of calls) addCall(usage, c);
     const first = calls[0];
     return {
       start: r.start,
@@ -511,7 +564,7 @@ const summarise = (
   const runPicked = (t: number): boolean => starts.findLast((s) => s.time <= t)?.picked ?? false;
   const subUsage = blank();
   const subCalls = callsOf(subEntries.filter((e) => ms(e) >= firstStart && runPicked(ms(e))));
-  for (const c of subCalls) addUsage(subUsage, c.usage, c.model);
+  for (const c of subCalls) addCall(subUsage, c);
   let repeatReads = 0;
   let agentsMdReads = 0;
   for (const [path, n] of reads) {
@@ -519,7 +572,7 @@ const summarise = (
     // Every read counts, not only the repeats: the metric is how often a run reads it.
     if (basename(path) === "AGENTS.md") agentsMdReads += n;
   }
-  return {
+  const row: SessionRow = {
     session: id,
     segment,
     issue: issueOf(cwd),
@@ -543,6 +596,7 @@ const summarise = (
       models: [...new Set(subCalls.map((c) => c.model))],
       usage: subUsage,
     },
+    unpriced: [...unpriced.keys()].toSorted(byModel),
     agentTypes,
     tools,
     outputs,
@@ -550,6 +604,7 @@ const summarise = (
     agentsMdReads,
     skillLoads: Object.fromEntries(skills),
   };
+  return { row, unpriced };
 };
 
 /** The metrics of one segment's sessions. */
@@ -568,8 +623,14 @@ const metricsOf = (segment: string, rows: readonly SessionRow[]): MetricResult[]
     const start = sorted(runs.map((r) => r.contextAtStart));
     const w1 = sum(group.map((s) => s.usage.write1h + s.subagents.usage.write1h));
     const w5 = sum(group.map((s) => s.usage.write5m + s.subagents.usage.write5m));
-    const own = sum(group.map((s) => s.usage.cost));
-    const sub = sum(group.map((s) => s.subagents.usage.cost));
+    // A session's cost is known when its own and its subagents' are.
+    const known = group.flatMap((s) =>
+      s.usage.cost !== null && s.subagents.usage.cost !== null
+        ? [{ own: s.usage.cost, sub: s.subagents.usage.cost }]
+        : [],
+    );
+    const own = sum(known.map((s) => s.own));
+    const sub = sum(known.map((s) => s.sub));
     const perRun = Math.max(1, runs.length);
     add("session-runs", runs.length, by);
     add("calls-per-run-p50", pct(calls, 0.5), by);
@@ -579,8 +640,9 @@ const metricsOf = (segment: string, rows: readonly SessionRow[]): MetricResult[]
     add("context-peak", Math.max(0, ...runs.map((r) => r.contextPeak ?? 0)), by);
     add("compactions", sum(group.map((s) => s.compactions)), by);
     add("cache-write-1h-share", w1 + w5 > 0 ? w1 / (w1 + w5) : Number.NaN, by);
-    add("session-cost", own + sub, by);
+    add("session-cost", known.length ? own + sub : Number.NaN, by);
     add("subagent-cost-share", own + sub > 0 ? sub / (own + sub) : Number.NaN, by);
+    add("sessions-cost-unknown", group.length - known.length, by);
     add("forks", sum(group.map((s) => s.agentTypes.fork ?? 0)), by);
     add("agents-md-reads-per-run", sum(group.map((s) => s.agentsMdReads)) / perRun, by);
     add("skill-loads-per-run", sum(group.flatMap((s) => Object.values(s.skillLoads))) / perRun, by);
@@ -680,29 +742,16 @@ export const claudeCodeCollector = (options: ClaudeCodeOptions = {}): Collector 
         notes: [`No Claude Code projects folder at ${projects}, so the context metrics are n/a.`],
       });
     }
-    const unpriced = new Set<string>();
-    const addUsage = (total: UsageSum, usage: Usage, model: string): void => {
-      const key = Object.keys(TRANSCRIPT_PRICES).find((k) => model.includes(k));
-      if (!key) unpriced.add(model || "unnamed");
-      const p = TRANSCRIPT_PRICES[key ?? FALLBACK_MODEL] ?? { input: 0, output: 0, cacheRead: 0 };
-      const write = usage.cache_creation_input_tokens ?? 0;
-      const split = usage.cache_creation ?? {};
-      // Without a split, the write is counted as five-minute, the lower price.
-      const write1h = split.ephemeral_1h_input_tokens ?? 0;
-      const write5m = split.ephemeral_5m_input_tokens ?? write - write1h;
-      total.input += usage.input_tokens ?? 0;
-      total.output += usage.output_tokens ?? 0;
-      total.cacheRead += usage.cache_read_input_tokens ?? 0;
-      total.write5m += write5m;
-      total.write1h += write1h;
-      total.cost +=
-        ((usage.input_tokens ?? 0) * p.input +
-          (usage.output_tokens ?? 0) * p.output +
-          (usage.cache_read_input_tokens ?? 0) * p.cacheRead +
-          write5m * p.input * 1.25 +
-          write1h * p.input * 2) /
-        1e6;
-    };
+    // Each model with no price, over the sessions kept: which, by seat, and its tokens.
+    const missing = new Map<
+      string | null,
+      {
+        model: string | null;
+        sessions: string[];
+        seats: Record<string, number>;
+        usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
+      }
+    >();
     const { since, until, split } = query;
     const inWindow = (t: number) => t >= since && t < until;
     const bySegment = new Map(split.segments.map((segment) => [segment, [] as SessionRow[]]));
@@ -712,13 +761,32 @@ export const claudeCodeCollector = (options: ClaudeCodeOptions = {}): Collector 
       const first = session.main.find((e) => inWindow(ms(e)));
       for (const segment of split.segments) {
         const selected = (t: number) => inWindow(t) && split.segmentOf(t) === segment;
-        const row = summarise(session, segment, selected, inWindow, addUsage);
+        const { row, unpriced } = summarise(session, segment, selected, inWindow);
         // A session whose runs all fall in another segment belongs there. One with no run in the
         // window at all goes where its first line in the window does.
         const belongs =
           row.runs.length > 0 ||
           (!anyRun && first !== undefined && split.segmentOf(ms(first)) === segment);
-        if (belongs) bySegment.get(segment)?.push(row);
+        if (!belongs) continue;
+        bySegment.get(segment)?.push(row);
+        for (const [model, tokens] of unpriced) {
+          const entry = missing.get(model) ?? {
+            model,
+            sessions: [],
+            seats: {},
+            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          };
+          missing.set(model, entry);
+          // A session in two segments counts once.
+          if (!entry.sessions.includes(row.session)) {
+            entry.sessions.push(row.session);
+            entry.seats[row.seat] = (entry.seats[row.seat] ?? 0) + 1;
+          }
+          entry.usage.input += tokens.input;
+          entry.usage.output += tokens.output;
+          entry.usage.cacheRead += tokens.cacheRead;
+          entry.usage.cacheWrite += tokens.write5m + tokens.write1h;
+        }
       }
     });
     const rows: SessionRow[] = [];
@@ -727,10 +795,15 @@ export const claudeCodeCollector = (options: ClaudeCodeOptions = {}): Collector 
       rows.push(...segmentRows);
       metrics.push(...metricsOf(segment, segmentRows));
     }
-    return Promise.resolve({
-      metrics,
-      rows: { sessions: rows },
-      notes: unpriced.size > 0 ? [`Priced as Opus 5.5: ${[...unpriced].join(", ")}.`] : [],
+    const unpriced = [...missing.values()].toSorted((a, b) => byModel(a.model, b.model));
+    const notes = unpriced.map(({ model, sessions, seats, usage }) => {
+      const one = sessions.length === 1;
+      const bySeat = Object.entries(seats)
+        .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([seat, k]) => `${seat} ${k}`)
+        .join(", ");
+      return `No price for ${model ?? "usage with no model name"} in the transcripts: ${sessions.length} ${one ? "session" : "sessions"} (${bySeat}), with ${thousands(usage.input)} input, ${thousands(usage.output)} output, ${thousands(usage.cacheRead)} cache read and ${thousands(usage.cacheWrite)} cache write tokens. ${one ? "Its" : "Their"} cost is in no figure above${model === null ? "" : ", and a newer 10xagents may have its price"}.`;
     });
+    return Promise.resolve({ metrics, rows: { sessions: rows, unpriced }, notes });
   },
 });

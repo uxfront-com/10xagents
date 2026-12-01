@@ -1,4 +1,4 @@
-import { compareSplit, cutoverSplit, wholeSplit } from "10xagents";
+import { compareSplit, cutoverSplit, METRICS, wholeSplit } from "10xagents";
 import type { BenchQuery, BenchResult, BenchSplit, MetricResult } from "10xagents";
 import { describe, expect, it } from "vitest";
 
@@ -185,6 +185,66 @@ const benchState = (): FakeState => {
   return state;
 };
 
+const FABLE = "claude-fable-5-2";
+const LUNA = "gpt-6-luna";
+/** 1,000 input, 2,000 output, 3,000 cache read and 4,000 cache write tokens on a model. */
+const luna = (scale = 1) => ({
+  model: LUNA,
+  input_tokens: 1000 * scale,
+  output_tokens: 2000 * scale,
+  cache_read_tokens: 3000 * scale,
+  cache_write_tokens: 4000 * scale,
+});
+
+/**
+ * The bench workspace, plus UXF-5, done at 36h, with runs on models bench has prices for and on
+ * models it hasn't:
+ *
+ * - a1: the Advisor on Fable 5.2, 1,000,000 tokens of each kind ($58.20).
+ * - a2: the Advisor on Opus 5.5 (1,000,000 input) and on gpt-6-luna.
+ * - w1: the Writer, its only run, on usage with no model name.
+ * - q5: QA's review at the review step, on gpt-6-luna in two entries.
+ */
+const unpricedState = (): FakeState => {
+  const state = benchState();
+  state.agents = [...state.agents, agent("ag-a", "Advisor"), agent("ag-w", "Writer")];
+  state.issues = [...(state.issues ?? []), issue("i5", "UXF-5", 30, "done")];
+  state.timelines = {
+    ...state.timelines,
+    i5: [
+      move(30, "backlog", "in_progress", "member"),
+      move(32, "in_progress", "quality_assurance"),
+      move(33, "quality_assurance", "in_review"),
+      move(36, "in_review", "done", "member"),
+    ],
+  };
+  const million = 1e6;
+  state.runs = {
+    ...state.runs,
+    i5: [
+      run("a1", "ag-a", 30, {
+        completed: 30.5,
+        usage: [
+          {
+            model: FABLE,
+            input_tokens: million,
+            output_tokens: million,
+            cache_read_tokens: million,
+            cache_write_tokens: million,
+          },
+        ],
+      }),
+      run("a2", "ag-a", 30.6, {
+        completed: 31,
+        usage: [...opus({ input_tokens: million }), luna()],
+      }),
+      run("w1", "ag-w", 31.2, { completed: 31.5, usage: [{ input_tokens: 10 }] }),
+      run("q5", "ag-qa", 32, { completed: 33, usage: [luna(0.5), luna(0.5)] }),
+    ],
+  };
+  return state;
+};
+
 const query = (
   split: BenchSplit = wholeSplit(UNTIL),
   extra: Partial<BenchQuery> = {},
@@ -318,6 +378,23 @@ describe("bench: requests", () => {
       ),
     ).toBe(1);
   });
+  it("leaves a request's and a cycle's cost unknown when a run used a model with no price", async () => {
+    const { result } = await benchWith(unpricedState());
+    const requests = table(result, "requests");
+    // The request's priced run (a1) stays in its known cost.
+    const five = requests.find((row) => row.request === "UXF-5");
+    expect(five?.cost).toBeNull();
+    expect(five?.costKnown).toBeCloseTo(58.2, 9);
+    const { metrics } = result;
+    expect(value(metrics, "requests-done")).toBe(2);
+    // UXF-1 is done with a known cost, and UXF-5 is done without one.
+    expect(value(metrics, "requests-cost-known")).toBe(1);
+    // UXF-1 ($6), UXF-2's known $1, UXF-3 ($2) and UXF-5's known $58.20.
+    expect(value(metrics, "requests-cost")).toBeCloseTo(6 + 1 + 2 + 58.2, 9);
+    expect(value(metrics, "cost-per-request-p90")).toBe(6);
+    const cycle = table(result, "cycles").find((row) => row.issue === "UXF-5");
+    expect(cycle).toMatchObject({ kind: "at quality_assurance", cost: null });
+  });
 });
 
 describe("bench: timing", () => {
@@ -380,6 +457,73 @@ describe("bench: timing", () => {
     expect(value(metrics, "review-cycles-with-wakeup")).toBe(1);
     expect(value(metrics, "review-cycle-p90", { part: "total" })).toBe(120);
     expect(value(metrics, "review-cycle-share", { part: "ci-gap" })).toBeCloseTo(3 / 150, 12);
+  });
+
+  it("prices Fable 5.2 at its own rates", async () => {
+    const { result } = await benchWith(unpricedState());
+    expect(table(result, "runs").find((row) => row.run === "a1")).toMatchObject({
+      cost: 58.2,
+      unpriced: [],
+    });
+  });
+
+  it("prices no model it has no price for, and names it", async () => {
+    const { result } = await benchWith(unpricedState());
+    const runs = table(result, "runs");
+    expect(runs.find((row) => row.run === "a2")).toMatchObject({
+      cost: null,
+      unpriced: [LUNA],
+      models: ["claude-opus-5-5", LUNA],
+      usage: { input: 1_001_000, output: 2000, cacheRead: 3000, cacheWrite: 4000 },
+    });
+    expect(runs.find((row) => row.run === "w1")).toMatchObject({ cost: null, unpriced: [null] });
+    expect(runs.find((row) => row.run === "b1")).toMatchObject({ cost: 4, unpriced: [] });
+
+    const { metrics } = result;
+    // The Advisor's priced run counts, and its mixed run adds nothing at another model's rates.
+    expect(value(metrics, "run-cost", { seat: "Advisor" })).toBeCloseTo(58.2, 9);
+    expect(value(metrics, "run-cost-p50", { seat: "Advisor" })).toBeCloseTo(58.2, 9);
+    expect(value(metrics, "runs-cost-unknown", { seat: "Advisor" })).toBe(1);
+    expect(value(metrics, "runs-cost-unknown", { seat: "Advisor", kind: "at in_progress" })).toBe(
+      1,
+    );
+    // The Writer's only run has no price, so its costs are n/a.
+    expect(value(metrics, "run-cost", { seat: "Writer" })).toBeNull();
+    expect(value(metrics, "run-cost-p50", { seat: "Writer" })).toBeNull();
+    expect(value(metrics, "runs-cost-unknown", { seat: "Writer" })).toBe(1);
+    // b2, b4 and f2 ran without reporting usage, so theirs is unknown too.
+    expect(value(metrics, "runs-cost-unknown", { seat: "Builder" })).toBe(3);
+    // q5 is out of QA's cost, and q2 still is.
+    expect(value(metrics, "run-cost", { seat: "QA" })).toBe(3);
+    expect(value(metrics, "runs-cost-unknown", { seat: "QA" })).toBe(2);
+
+    expect(table(result, "unpriced")).toEqual([
+      {
+        model: LUNA,
+        runs: ["a2", "q5"],
+        seats: { Advisor: 1, QA: 1 },
+        usage: { input: 2000, output: 4000, cacheRead: 6000, cacheWrite: 8000 },
+      },
+      {
+        model: null,
+        runs: ["w1"],
+        seats: { Writer: 1 },
+        usage: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ]);
+    const notes = result.notes ?? [];
+    expect(notes.filter((note) => note.startsWith("No price for"))).toEqual([
+      "No price for gpt-6-luna: 2 runs (Advisor 1, QA 1), with 2,000 input, 4,000 output, 6,000 cache read and 8,000 cache write tokens. Their cost is in no figure above, and a newer @10xagents/connector-multica may have its price.",
+      "No price for usage with no model name: 1 run (Writer 1), with 10 input, 0 output, 0 cache read and 0 cache write tokens. Its cost is in no figure above.",
+    ]);
+    expect(notes.join("\n")).not.toMatch(/Priced as/);
+  });
+
+  it("notes nothing and has no unpriced rows when every model has a price", async () => {
+    const { result } = await benchWith(benchState());
+    expect(table(result, "unpriced")).toEqual([]);
+    expect((result.notes ?? []).join("\n")).not.toMatch(/No price|Priced as/);
+    expect(table(result, "runs").every((row) => Array.isArray(row.unpriced))).toBe(true);
   });
 
   it("finds the review cycles at every --review-step", async () => {
@@ -519,6 +663,8 @@ describe("bench: reading Multica", () => {
     expect(connector.capabilities.metrics).toContain("review-cycles");
     expect(connector.capabilities.metrics).toContain("first-verdicts");
     expect(connector.capabilities.metrics).not.toContain("sessions");
+    const known = new Set(METRICS.map((metric) => metric.id));
+    expect(connector.capabilities.metrics.filter((id) => !known.has(id))).toEqual([]);
     expect(connector.runFolders?.test("-Users-me-multica-workspaces-desktop-x")).toBe(true);
   });
 });
