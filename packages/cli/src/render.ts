@@ -7,7 +7,7 @@ import type { ColumnNames } from "./contract.ts";
 import { BUILT_IN_TEMPLATES } from "./default-template.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import type { LoadedAgent, Setup, Skill, SourceText, Template, Trait } from "./loader.ts";
-import type { Scalar, Target, TraitRef, Workflow } from "./schema.ts";
+import type { Agent, Scalar, Target, TraitRef, Workflow } from "./schema.ts";
 import { interpolate, joinBlocks, normalize } from "./text.ts";
 import type { Scope } from "./text.ts";
 
@@ -185,17 +185,21 @@ export const renderTarget = (
       pieces.map((piece) => interpolate(piece.text, scope, report(piece.file, piece.field))),
     );
 
-  // Agents, and the traits the target adds to each, with the entry's index.
+  // Agents, the traits the target adds to each, with the entry's index, and the target's models.
   const agentIds = target.agents.map((entry) => (typeof entry === "string" ? entry : entry.id));
   const agents: LoadedAgent[] = [];
   const targetTraits = new Map<string, { index: number; traits: readonly TraitRef[] }>();
+  const targetModels = new Map<string, Agent["model"]>();
   target.agents.forEach((entry, index) => {
     const id = agentIds[index] ?? "";
     if (agentIds.indexOf(id) !== index) {
       atTarget(`agents[${index}]`, `lists ${id} twice`);
       return;
     }
-    if (typeof entry !== "string") targetTraits.set(id, { index, traits: entry.traits });
+    if (typeof entry !== "string") {
+      targetTraits.set(id, { index, traits: entry.traits });
+      if (entry.model) targetModels.set(id, entry.model);
+    }
     const agent = setup.agents.get(id);
     if (agent) agents.push(agent);
     else if (!setup.broken.has(`agent:${id}`)) {
@@ -303,6 +307,7 @@ export const renderTarget = (
     checkTemplate(template, diagnostics);
 
     const role = agent.squad?.role ?? "member";
+    const model = targetModels.get(agent.id) ?? agent.model;
     const agentScope: Scope = {
       ...scope,
       agent: {
@@ -310,7 +315,7 @@ export const renderTarget = (
         name: agent.name,
         description: agent.description,
         template: template.id,
-        model: agent.model,
+        model,
         concurrency: agent.concurrency,
         squad: { role },
       },
@@ -418,7 +423,7 @@ export const renderTarget = (
       name: agent.name,
       description: agent.description,
       template: template.id,
-      model: { id: agent.model.id, thinking: agent.model.thinking },
+      model: { id: model.id, thinking: model.thinking },
       concurrency: agent.concurrency,
       skills: [...agent.skills],
       role,
