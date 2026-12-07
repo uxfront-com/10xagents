@@ -25,6 +25,9 @@ const TraitRefSchema = v.union(
   "must be a trait id, or { id, params }",
 );
 
+/** An agent's model, in its own file or in a target's entry for it. */
+const ModelSchema = v.strictObject({ id: Text, thinking: Text });
+
 export const AgentSchema = v.strictObject({
   id: Id,
   name: Text,
@@ -36,7 +39,7 @@ export const AgentSchema = v.strictObject({
     ),
   ),
   template: v.optional(Id),
-  model: v.strictObject({ id: Text, thinking: Text }),
+  model: ModelSchema,
   concurrency: v.pipe(
     v.number(),
     v.integer("must be a whole number"),
@@ -111,10 +114,29 @@ const OverrideSchema = v.union(
 );
 export type Override = v.InferOutput<typeof OverrideSchema>;
 
-/** An agent a target lists: its id, or `{ id, traits }` to add opt-in traits in this target. */
+const TARGET_AGENT_SHAPE = "must be an agent id, or { id } with traits, model or both";
+
+/**
+ * An agent a target lists: its id, or `{ id }` with `traits` to add opt-in traits in this target,
+ * `model` to replace the agent's model in this target only, or both. `traits` is `[]` without it.
+ */
 const TargetAgentSchema = v.union(
-  [Id, v.strictObject({ id: Id, traits: v.array(TraitRefSchema) })],
-  "must be an agent id, or { id, traits }",
+  [
+    Id,
+    v.pipe(
+      v.strictObject({
+        id: Id,
+        traits: v.optional(v.array(TraitRefSchema)),
+        model: v.optional(ModelSchema),
+      }),
+      v.check(
+        (entry) => entry.traits !== undefined || entry.model !== undefined,
+        TARGET_AGENT_SHAPE,
+      ),
+      v.transform((entry) => ({ ...entry, traits: entry.traits ?? [] })),
+    ),
+  ],
+  TARGET_AGENT_SHAPE,
 );
 export type TargetAgent = v.InferOutput<typeof TargetAgentSchema>;
 

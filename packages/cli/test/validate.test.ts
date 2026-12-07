@@ -1,9 +1,10 @@
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { Diagnostics, formatDiagnostic } from "../src/diagnostics.ts";
 import { loadSetup } from "../src/loader.ts";
+import type { TargetAgent, TraitRef } from "../src/schema.ts";
 import { validateSetup } from "../src/validate.ts";
 import { baseSetup, errorsOf, FIXTURES, run, writeSetup } from "./helpers.ts";
 
@@ -377,12 +378,49 @@ describe("validate", () => {
       ]);
     });
 
-    it("refuses an entry without traits, or with an unknown field", () => {
-      const error = "targets/t/target.yaml: agents[1]: must be an agent id, or { id, traits }";
-      expect(errorsOf(withTargetAgents("[alpha, { id: beta }]"))).toEqual([error]);
+    it("refuses an entry with an unknown field", () => {
       expect(errorsOf(withTargetAgents("[alpha, { id: beta, traits: [], extra: 1 }]"))).toEqual([
-        error,
+        "targets/t/target.yaml: agents[1]: must be an agent id, or { id } with traits, model or both",
       ]);
+    });
+  });
+
+  describe("a target's model for an agent", () => {
+    const entryError =
+      "targets/t/target.yaml: agents[1]: must be an agent id, or { id } with traits, model or both";
+
+    it("refuses an entry with neither traits nor model, or with an unknown field", () => {
+      expect(errorsOf(withTargetAgents("[alpha, { id: beta }]"))).toEqual([entryError]);
+      expect(
+        errorsOf(
+          withTargetAgents("[alpha, { id: beta, model: { id: m2, thinking: low }, extra: 1 }]"),
+        ),
+      ).toEqual([entryError]);
+    });
+
+    it("refuses a model without id or thinking, or with an unknown field", () => {
+      for (const model of [
+        "{ id: m2 }",
+        "{ thinking: low }",
+        "{ id: m2, thinking: low, extra: 1 }",
+      ]) {
+        expect(errorsOf(withTargetAgents(`[alpha, { id: beta, model: ${model} }]`))).toEqual([
+          entryError,
+        ]);
+      }
+    });
+
+    it("takes a model equal to the agent's own", () => {
+      const files = withTargetAgents(
+        "[alpha, { id: beta, model: { id: test-model, thinking: low } }]",
+      );
+      expect(run(writeSetup(files)).errors).toEqual([]);
+    });
+
+    it("keeps traits on the entry's type, and adds an optional model", () => {
+      type Entry = Exclude<TargetAgent, string>;
+      expectTypeOf<Entry["traits"]>().toEqualTypeOf<TraitRef[]>();
+      expectTypeOf<Entry["model"]>().toEqualTypeOf<{ id: string; thinking: string } | undefined>();
     });
   });
 

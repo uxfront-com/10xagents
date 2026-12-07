@@ -187,6 +187,49 @@ describe("render", () => {
     expect(promptOf(rendered, "beta")).toContain("You're the Beta.\n\nHello.\n\nMore.");
   });
 
+  it("gives an agent a target's model, in its rendered agent and its texts", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "agents/beta.yaml": BETA.replace(
+        "  handback: The result.",
+        "  handback: On {{agent.model.id}} at {{agent.model.thinking}}.",
+      ),
+      "targets/t/target.yaml": [
+        "id: t",
+        "connector: fake",
+        "workflows: [flow]",
+        "agents: [alpha, { id: beta, model: { id: m2, thinking: high } }]",
+        "",
+      ].join("\n"),
+    });
+    const agentOf = (id: string) => rendered.agents.find((agent) => agent.id === id);
+    expect(agentOf("beta")?.model).toEqual({ id: "m2", thinking: "high" });
+    expect(agentOf("alpha")?.model).toEqual({ id: "test-model", thinking: "low" });
+    expect(promptOf(rendered, "beta")).toContain("On m2 at high.");
+    expect(buildFiles(rendered).get("agents/beta.md")).toContain(
+      "model:\n  id: m2\n  thinking: high\n",
+    );
+  });
+
+  it("applies a target entry's traits and model together", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "traits/tone.md": "---\nsection: role\n---\nCalm.\n",
+      "targets/t/target.yaml": [
+        "id: t",
+        "connector: fake",
+        "workflows: [flow]",
+        "agents: [alpha, { id: beta, traits: [tone], model: { id: m2, thinking: high } }]",
+        "",
+      ].join("\n"),
+    });
+    expect(promptOf(rendered, "beta")).toContain("You're the Beta.\n\nCalm.");
+    expect(rendered.agents.find((agent) => agent.id === "beta")?.model).toEqual({
+      id: "m2",
+      thinking: "high",
+    });
+  });
+
   it("ends without a trailing newline, whatever the sources end with", () => {
     const rendered = renderOk(
       {
