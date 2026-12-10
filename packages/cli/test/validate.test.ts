@@ -635,6 +635,12 @@ describe("validate", () => {
       ]);
     });
 
+    it("refuses squads written as a list", () => {
+      expect(errorsOf(withSquads(["  - { name: One, leader: alpha }"]))).toEqual([
+        "targets/t/target.yaml: squads: must be squads by id, like { product: { name, leader } }",
+      ]);
+    });
+
     it("refuses squad and squads together", () => {
       expect(
         errorsOf(

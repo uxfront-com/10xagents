@@ -227,7 +227,9 @@ A target's traits let it choose a behaviour without a copy of the agent, like ho
 
 A target's model lets one workspace run an agent on another model without a copy of the agent, like `planner` above. It takes the same `{ id, thinking }` as the agent's own `model`, both required, and replaces it for this target only: in the rendered agent, in `{{agent.model.id}}` and `{{agent.model.thinking}}`, and in what the connector syncs. Every other target keeps the agent's own model.
 
-A target's squads let one workspace run several teams, like a product squad and a review squad that share the builder. An agent is in a squad when it leads it or `members` lists it, so an agent in no squad is in none. Its role there is the one its `{ id, role }` gives, then its own `squad.role`, then `member`. Each squad needs a name no other squad of the target has, since the connector matches squads by name. `validate` reports each mistake with its field, like `squads.review.members[0]: ghost is not one of the target's agents`.
+A target's squads let one workspace run several teams, like a product squad and a review squad that share the builder. An agent is in a squad when it leads it or `members` lists it, so an agent in no squad is in none. Its role there is the one its `{ id, role }` gives, then the agent's `squad.role`, then `member`.
+
+Each squad needs a name no other squad of the target has, since the connector matches squads by name. `validate` reports each mistake with its field, like `squads.review.members[0]: ghost is not one of the target's agents`.
 
 ### References in text
 

@@ -166,7 +166,17 @@ export const TargetSchema = v.strictObject({
     {},
   ),
   squad: v.optional(v.strictObject({ name: Text, leader: Id, instructions: v.optional(Text) })),
-  squads: v.optional(v.record(Id, SquadSchema), {}),
+  squads: v.optional(
+    v.pipe(
+      // A YAML list would pass as a record keyed by index, so `squads` refuses one first.
+      v.custom<unknown>(
+        (input) => !Array.isArray(input),
+        "must be squads by id, like { product: { name, leader } }",
+      ),
+      v.record(Id, SquadSchema),
+    ),
+    {},
+  ),
   overrides: v.optional(v.record(v.string(), OverrideSchema), {}),
 });
 export type Target = v.InferOutput<typeof TargetSchema>;
