@@ -30,7 +30,7 @@ export interface RenderedAgent {
   model: { id: string; thinking: string };
   concurrency: number;
   skills: string[];
-  /** The agent's role in the squad: `squad.role`, or `member`. */
+  /** The agent's default role in a squad: `squad.role`, or `member`. */
   role: string;
   /** The rendered prompt, with no trailing newline. */
   instructions: string;
@@ -56,10 +56,12 @@ export interface RenderedWorkflow {
 }
 
 export interface RenderedSquad {
+  /** The squad's key in the target's `squads`, or `squad` for the single `squad` key. */
+  id: string;
   name: string;
   leader: string;
   instructions: string;
-  /** Each member's role, by agent id. */
+  /** Each member's role, by agent id: only the squad's members. */
   members: Record<string, string>;
 }
 
@@ -80,7 +82,10 @@ export interface RenderedSetup {
   skills: RenderedSkill[];
   /** The global traits, when the connector has a shared context. Empty otherwise. */
   sharedContext: string;
-  squad?: RenderedSquad;
+  /** Every squad of the target, in the order the target gives them. Empty when it has none. */
+  squads: RenderedSquad[];
+  /** @deprecated Read `squads`. The single `squad` key's squad, without `id`, exactly as before. */
+  squad?: Omit<RenderedSquad, "id">;
 }
 
 interface Piece {
@@ -490,25 +495,63 @@ export const renderTarget = (
     if (!findTrait(id)) atTarget(field, `names trait ${id}, which no traits folder has`);
   }
 
-  // The squad.
-  let squad: RenderedSquad | undefined;
+  // The squads: the single `squad` key's, with every agent, or each of `squads`, with its own.
+  const roles = new Map(renderedAgents.map((agent) => [agent.id, agent.role]));
+  const squadText = (source: SourceText | undefined): string =>
+    source ? renderPieces([{ file: source.file, field: "body", text: source.text }], scope) : "";
+  let squad: Omit<RenderedSquad, "id"> | undefined;
   if (target.squad) {
     const { name, leader } = target.squad;
-    if (!agentIds.includes(leader)) {
-      atTarget("squad.leader", `${leader} is not one of the target's agents`);
-    }
-    const source =
-      target.squad.instructions === undefined
-        ? (loaded.squad ?? setup.squad)
-        : targetFile(target.squad.instructions, "squad.instructions");
+    if (!agentIds.includes(leader)) atTarget("squad.leader", notAgent(leader));
     squad = {
       name,
       leader,
-      instructions: source
-        ? renderPieces([{ file: source.file, field: "body", text: source.text }], scope)
-        : "",
-      members: Object.fromEntries(renderedAgents.map((agent) => [agent.id, agent.role])),
+      instructions: squadText(
+        target.squad.instructions === undefined
+          ? (loaded.squad ?? setup.squad)
+          : targetFile(target.squad.instructions, "squad.instructions"),
+      ),
+      members: Object.fromEntries(roles),
     };
+  }
+  if (target.squad && Object.keys(target.squads).length > 0) {
+    atTarget("squads", "use squad or squads, not both");
+  }
+  const squadNames = new Map<string, string>();
+  const squads: RenderedSquad[] = squad ? [{ id: "squad", ...squad }] : [];
+  for (const [id, { name, leader, members, instructions }] of Object.entries(target.squads)) {
+    const field = `squads.${id}`;
+    const other = squadNames.get(name);
+    if (other === undefined) squadNames.set(name, id);
+    else atTarget(`${field}.name`, `${name} is also the name of squad ${other}`);
+    if (!agentIds.includes(leader)) atTarget(`${field}.leader`, notAgent(leader));
+    // The leader first, then each member, with its role here, else its default role.
+    const memberRoles = new Map<string, string | undefined>([[leader, undefined]]);
+    const listed = new Set<string>();
+    members.forEach((member, index) => {
+      const agent = typeof member === "string" ? member : member.id;
+      if (listed.has(agent)) atTarget(`${field}.members[${index}]`, `lists ${agent} twice`);
+      else if (!agentIds.includes(agent)) atTarget(`${field}.members[${index}]`, notAgent(agent));
+      listed.add(agent);
+      if (typeof member !== "string") memberRoles.set(agent, member.role);
+      else if (!memberRoles.has(agent)) memberRoles.set(agent, undefined);
+    });
+    squads.push({
+      id,
+      name,
+      leader,
+      instructions: squadText(
+        instructions === undefined
+          ? (loaded.squads.get(id) ?? setup.squads.get(id))
+          : targetFile(instructions, `${field}.instructions`),
+      ),
+      members: Object.fromEntries(
+        [...memberRoles].flatMap(([agent, role]) => {
+          const fallback = roles.get(agent);
+          return fallback === undefined ? [] : [[agent, role ?? fallback]];
+        }),
+      ),
+    });
   }
 
   // Skills: the target's own first, so it replaces the setup's skill with its name.
@@ -522,9 +565,12 @@ export const renderTarget = (
       .toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((skill) => ({ name: skill.id, dir: skill.dir })),
     sharedContext,
+    squads,
     ...(squad ? { squad } : {}),
   };
 };
+
+const notAgent = (agent: string) => `${agent} is not one of the target's agents`;
 
 /** A template must place every slot it declares. */
 export const checkTemplate = (template: Template, diagnostics: Diagnostics): void => {

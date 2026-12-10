@@ -33,7 +33,8 @@ const withFrontmatter = (data: Record<string, unknown>, text: string): string =>
  * - `agents/<id>.md`: the agent's settings as frontmatter, then its prompt.
  * - `workflows/<id>.json`: the columns, with each step's rendered text.
  * - `shared-context.md`: the global traits, when the connector has a shared context.
- * - `squad.md`: the squad's name, leader and member roles as frontmatter, then its instructions.
+ * - `squad.md`, for the single `squad` key, or `squads/<id>.md`, for each of `squads`: the squad's
+ *   name, leader and member roles as frontmatter, then its instructions.
  */
 export const buildFiles = (rendered: RenderedSetup): Map<string, string> => {
   const files = new Map<string, string>();
@@ -45,9 +46,9 @@ export const buildFiles = (rendered: RenderedSetup): Map<string, string> => {
     files.set(`workflows/${workflow.id}.json`, stableJson(workflow));
   }
   if (rendered.sharedContext) files.set("shared-context.md", rendered.sharedContext);
-  if (rendered.squad) {
-    const { instructions, ...squad } = rendered.squad;
-    files.set("squad.md", withFrontmatter(squad, instructions));
+  for (const { id, instructions, ...squad } of rendered.squads) {
+    const path = rendered.target.squad ? "squad.md" : `squads/${id}.md`;
+    files.set(path, withFrontmatter(squad, instructions));
   }
   return files;
 };

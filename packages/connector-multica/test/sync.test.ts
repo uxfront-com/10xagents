@@ -418,3 +418,83 @@ describe("projects", () => {
     expect(multica.state().workflows[0]?.project_ids).toEqual(["p-1"]);
   });
 });
+
+/** The base target with `squads` in place of its `squad`, and a squads/<id>.md for each. */
+const withSquads = () => ({
+  ...baseFiles(),
+  "squads/crew.md": "Work together.\n",
+  "squads/ops.md": "Keep it running.\n",
+  "squads/qa.md": "Check the work.\n",
+  "targets/t/target.yaml":
+    baseFiles()["targets/t/target.yaml"]?.replace(
+      "squad: { name: Crew, leader: alpha }",
+      [
+        "squads:",
+        "  crew: { name: Crew, leader: alpha }",
+        "  ops: { name: Ops, leader: beta, members: [{ id: alpha, role: On call }] }",
+        "  qa: { name: QA, leader: beta }",
+      ].join("\n"),
+    ) ?? null,
+});
+const withOps = () => {
+  const state = freshState();
+  state.squads.push({ id: "sq-2", name: "Ops", instructions: "", leader_id: "", members: [] });
+  return state;
+};
+
+describe("several squads", () => {
+  it("plans each squad on its own members, and a missing one as manual", async () => {
+    const { live, changes } = await planWith(render(withSquads()), fake(withOps()).env);
+    expect(live.squads.map((squad) => squad.name)).toEqual(["Crew", "Ops"]);
+    expect(summaries(changes.filter((change) => change.kind === "squad"))).toEqual([
+      "~ Crew instructions (1 line differs)",
+      "+ Alpha joins Crew",
+      "~ leader → Alpha",
+      "~ Ops instructions (1 line differs)",
+      "+ Alpha joins Ops",
+      "+ Beta joins Ops",
+      "~ leader → Beta",
+      "! no squad named QA; create it first",
+    ]);
+  });
+
+  it("syncs each squad's instructions, members, roles and leader, then matches", async () => {
+    const rendered = render(withSquads());
+    const multica = fake(withOps());
+    const { failed } = await syncWith(rendered, multica.env);
+    expect(failed).toEqual([]);
+    expect(
+      multica.state().squads.map(({ name, instructions, leader_id, members }) => ({
+        name,
+        instructions,
+        leader_id,
+        members: members.map((member) => `${member.member_id}: ${member.role}`),
+      })),
+    ).toEqual([
+      {
+        name: "Crew",
+        instructions: "Work together.",
+        leader_id: "ag-alpha",
+        members: ["ag-alpha: member"],
+      },
+      {
+        name: "Ops",
+        instructions: "Keep it running.",
+        leader_id: "ag-beta",
+        members: ["ag-alpha: On call", "ag-beta: Reviews the work."],
+      },
+    ]);
+    const again = await planWith(rendered, multica.env);
+    expect(toApply(again.changes).filter((change) => change.kind === "squad")).toEqual([]);
+  });
+
+  it("refuses a squad whose instructions render empty, at its own field", () => {
+    expect(validate(render({ ...withSquads(), "squads/ops.md": null }))).toEqual([
+      {
+        field: "squads.ops.instructions",
+        message:
+          "renders empty: add squads/ops.md to the setup or the target, or point squads.ops.instructions at a file",
+      },
+    ]);
+  });
+});

@@ -81,6 +81,8 @@ export interface LoadedTarget {
   globals: GlobalTrait[];
   skills: Map<string, Skill>;
   squad?: SourceText;
+  /** `squads/<id>.md`, by squad id. */
+  squads: Map<string, SourceText>;
 }
 
 export interface Setup {
@@ -96,6 +98,8 @@ export interface Setup {
   targets: Map<string, LoadedTarget>;
   skills: Map<string, Skill>;
   squad?: SourceText;
+  /** `squads/<id>.md`, by squad id, from the first layer that has each. */
+  squads: Map<string, SourceText>;
   /**
    * Files that exist but didn't load, as `<kind>:<path>`. A reference to one isn't reported
    * again as unknown.
@@ -316,6 +320,15 @@ const readOptional = (file: string, diagnostics: Diagnostics): SourceText | unde
   return text === undefined ? undefined : { file, text };
 };
 
+/** Every `<id>.md` in `dir`, by id. */
+const loadSquads = (dir: string, diagnostics: Diagnostics): Map<string, SourceText> =>
+  new Map(
+    filesWith(dir, [".md"]).flatMap((name): [string, SourceText][] => {
+      const squad = readOptional(join(dir, name), diagnostics);
+      return squad ? [[basename(name, ".md"), squad]] : [];
+    }),
+  );
+
 const loadSkills = (dir: string): Map<string, Skill> =>
   new Map(
     entries(dir)
@@ -354,6 +367,7 @@ const loadTargets = (root: string, dir: string, diagnostics: Diagnostics, broken
       globals: loadGlobals(join(targetDir, "traits", "global"), diagnostics),
       skills: loadSkills(join(targetDir, "skills")),
       ...(squad ? { squad } : {}),
+      squads: loadSquads(join(targetDir, "squads"), diagnostics),
     });
   }
   return targets;
@@ -382,6 +396,7 @@ export const loadLayer = (dir: string, diagnostics: Diagnostics): Layer => {
     targets: loadTargets(root, join(root, "targets"), diagnostics, broken),
     skills: loadSkills(join(root, "skills")),
     ...(squad ? { squad } : {}),
+    squads: loadSquads(join(root, "squads"), diagnostics),
     broken,
     stepsOnly,
   };
@@ -467,6 +482,7 @@ export const mergeLayers = (layers: readonly Layer[], diagnostics: Diagnostics):
     targets: pick("target", (layer) => layer.targets),
     skills: pick("skill", (layer) => layer.skills),
     ...(squad ? { squad } : {}),
+    squads: pick("squad", (layer) => layer.squads),
     broken,
   };
 };

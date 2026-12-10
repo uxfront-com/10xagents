@@ -35,6 +35,10 @@ const titled = (title: string) =>
 /** The squad instructions a setup renders. */
 const squadOf = (files: Files) => renderOk({ ...baseSetup(), ...files }).squad?.instructions;
 
+/** The instructions of the first squad a target with `squads:` and `line` renders. */
+const firstSquadOf = (line: string, files: Files) =>
+  renderOk({ ...baseSetup(), ...target(["squads:", line]), ...files }).squads[0]?.instructions;
+
 describe("render", () => {
   it("leaves out an empty optional slot, heading included", () => {
     const prompt = promptOf(renderOk(baseSetup()), "alpha");
@@ -288,6 +292,77 @@ describe("render", () => {
       squadOf({
         ...target(["squad: { name: S, leader: alpha, instructions: crew.md }"]),
         "targets/t/squad.md": "Target.",
+        "targets/t/crew.md": "Crew file.",
+      }),
+    ).toBe("Crew file.");
+  });
+
+  it("lists the single squad key's squad in squads too, with the id squad", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "squad.md": "Work together.\n",
+      ...target(["squad: { name: Crew, leader: beta }"]),
+    });
+    expect(rendered.squads).toEqual([{ id: "squad", ...rendered.squad }]);
+  });
+
+  it("renders each of squads with only its members, their roles here, and its own file", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "agents/gamma.yaml": ALPHA.replace(/alpha/g, "gamma").replace(/Alpha/g, "Gamma"),
+      "squad.md": "Not for squads.\n",
+      "squads/product.md": "Ship it, {{vars.owner}}.\n",
+      "squads/ops.md": "Setup ops.\n",
+      "targets/t/squads/ops.md": "Target ops.\n",
+      "targets/t/target.yaml": [
+        "id: t",
+        "connector: fake",
+        "workflows: [flow]",
+        "agents: [alpha, beta, gamma]",
+        "vars: { owner: Sam }",
+        "squads:",
+        "  product: { name: Product, leader: alpha, members: [beta] }",
+        "  ops: { name: Ops, leader: beta, members: [alpha, { id: beta, role: On call }] }",
+        "",
+      ].join("\n"),
+    });
+    expect(rendered.squad).toBeUndefined();
+    expect(rendered.squads).toEqual([
+      {
+        id: "product",
+        name: "Product",
+        leader: "alpha",
+        instructions: "Ship it, Sam.",
+        members: { alpha: "member", beta: "Reviews the work." },
+      },
+      {
+        id: "ops",
+        name: "Ops",
+        leader: "beta",
+        instructions: "Target ops.",
+        members: { beta: "On call", alpha: "member" },
+      },
+    ]);
+    const files = buildFiles(rendered);
+    expect([...files.keys()].filter((path) => path.includes("squad"))).toEqual([
+      "squads/product.md",
+      "squads/ops.md",
+    ]);
+    expect(files.get("squads/ops.md")).toBe(
+      "---\nleader: beta\nmembers:\n  alpha: member\n  beta: On call\nname: Ops\n---\n\nTarget ops.",
+    );
+  });
+
+  it("takes a squad's instructions from its file, then the target's squads/, then the setup's", () => {
+    const one = "  one: { name: One, leader: alpha }";
+    expect(firstSquadOf(one, { "squad.md": "Single." })).toBe("");
+    expect(firstSquadOf(one, { "squads/one.md": "Setup." })).toBe("Setup.");
+    expect(
+      firstSquadOf(one, { "squads/one.md": "Setup.", "targets/t/squads/one.md": "Target." }),
+    ).toBe("Target.");
+    expect(
+      firstSquadOf("  one: { name: One, leader: alpha, instructions: crew.md }", {
+        "targets/t/squads/one.md": "Target.",
         "targets/t/crew.md": "Crew file.",
       }),
     ).toBe("Crew file.");

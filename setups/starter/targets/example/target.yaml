@@ -5,6 +5,8 @@ workflows: [request]
 agents: [lead, builder, reviewer]
 vars:
   owner: Owner
-squad:
-  name: Starter
-  leader: lead
+squads:
+  starter:
+    name: Starter
+    leader: lead
+    members: [builder, reviewer]

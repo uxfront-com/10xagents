@@ -68,7 +68,12 @@ export type MulticaLive = {
   members: LiveMember[];
   skills: LiveSkill[];
   agents: LiveAgent[];
-  /** The target's squad, `null` when the workspace has none with its name. */
+  /** Each squad of the target that the workspace has, found by its name. */
+  squads: LiveSquad[];
+  /**
+   * @deprecated Read `squads`. The single `squad` key's squad, `null` when the target has none or
+   * the workspace has none with its name.
+   */
   squad: LiveSquad | null;
   workflow: LiveWorkflow;
   projects: { id: string; name: string }[];
@@ -165,17 +170,19 @@ export const pull = async (
     };
   });
 
-  let squad: LiveSquad | null = null;
-  const squadName = target.squad?.name;
-  if (squadName !== undefined) {
-    const listed = rows(json(["squad", "list"]), "squad list").find(
-      (candidate) => candidate.name === squadName,
-    );
-    if (listed) {
-      const full = row(json(["squad", "get", text(listed.id)]), "squad get");
-      squad = {
+  const squadNames = [
+    ...(target.squad ? [target.squad.name] : []),
+    ...Object.values(target.squads).map((squad) => squad.name),
+  ];
+  const listedSquads = squadNames.length > 0 ? rows(json(["squad", "list"]), "squad list") : [];
+  const squads = squadNames.flatMap((name): LiveSquad[] => {
+    const listed = listedSquads.find((candidate) => candidate.name === name);
+    if (!listed) return [];
+    const full = row(json(["squad", "get", text(listed.id)]), "squad get");
+    return [
+      {
         id: text(listed.id),
-        name: squadName,
+        name,
         instructions: text(full.instructions),
         leader_id: text(full.leader_id),
         members: rows(json(["squad", "member", "list", text(listed.id)]), "squad member list").map(
@@ -185,9 +192,9 @@ export const pull = async (
             role: text(member.role),
           }),
         ),
-      };
-    }
-  }
+      },
+    ];
+  });
 
   const workflow = pullWorkflow(json);
   const projects = rows(json(["project", "list"]), "project list").map((project) => ({
@@ -204,7 +211,8 @@ export const pull = async (
     members,
     skills,
     agents,
-    squad,
+    squads,
+    squad: squads.find((squad) => squad.name === target.squad?.name) ?? null,
     workflow,
     projects,
   };

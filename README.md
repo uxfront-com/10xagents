@@ -59,17 +59,19 @@ Let's start with what a setup is made of. Each piece is a file, and each has an 
 | Workflow     | `workflows/<id>/workflow.yaml`     | The columns work moves through, who each one hands off to, and where it moves next                |
 | Step         | `workflows/<id>/steps/<column>.md` | The instructions for one column that hands off to an agent                                        |
 | Skill        | `skills/<name>/SKILL.md`           | A skill every target gets, with the rest of its folder                                            |
-| Squad        | `squad.md`                         | The squad's instructions                                                                          |
-| Target       | `targets/<slug>/target.yaml`       | One place to sync to: its connector, workflows, agents, vars, squad and overrides                 |
+| Squad        | `squad.md`                         | The instructions of a target's single `squad`                                                     |
+| Squads       | `squads/<id>.md`                   | The instructions of one of a target's `squads`, by its id                                         |
+| Target       | `targets/<slug>/target.yaml`       | One place to sync to: its connector, workflows, agents, vars, squads and overrides                |
 | Config       | `10xagents.config.ts`              | The setups this one extends, and the target `build` uses when `--target` is left out              |
 
-A target folder can also hold `templates/`, `traits/`, `traits/global/`, `skills/` and a `squad.md` of its own, which only that target gets. A full setup looks like this:
+A target folder can also hold `templates/`, `traits/`, `traits/global/`, `skills/`, `squads/` and a `squad.md` of its own, which only that target gets. A full setup looks like this:
 
 ```text
 my-setup/
   10xagents.config.ts
   10xagents.lock
   squad.md
+  squads/product.md
   templates/default.md         # optional: replaces the built-in default
   traits/
     global/01-owner.md
@@ -109,18 +111,18 @@ traits:
   - { id: tone, params: { formal: false } }
 ```
 
-| Field         | Required | What it holds                                                                     |
-| ------------- | -------- | --------------------------------------------------------------------------------- |
-| `id`          | yes      | Lower case letters, digits, `-` and `_`, matching the file name                   |
-| `name`        | yes      | The agent's display name. The Multica connector matches live agents by it         |
-| `description` | yes      | At most 255 characters, counted as code points                                    |
-| `model`       | yes      | `id` and `thinking`, passed to the platform as they are                           |
-| `concurrency` | yes      | A whole number, 1 or more: how many runs the agent may have at once               |
-| `template`    | no       | The template to render with (see [Template resolution](#template-resolution))     |
-| `skills`      | no       | The skills to attach. The Multica connector attaches only the ones the target has |
-| `squad.role`  | no       | The agent's role in the squad. The default is `member`                            |
-| `sections`    | no       | The text of each slot, by slot id                                                 |
-| `traits`      | no       | Opt-in traits, as an id or `{ id, params }`                                       |
+| Field         | Required | What it holds                                                                                     |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `id`          | yes      | Lower case letters, digits, `-` and `_`, matching the file name                                   |
+| `name`        | yes      | The agent's display name. The Multica connector matches live agents by it                         |
+| `description` | yes      | At most 255 characters, counted as code points                                                    |
+| `model`       | yes      | `id` and `thinking`, passed to the platform as they are                                           |
+| `concurrency` | yes      | A whole number, 1 or more: how many runs the agent may have at once                               |
+| `template`    | no       | The template to render with (see [Template resolution](#template-resolution))                     |
+| `skills`      | no       | The skills to attach. The Multica connector attaches only the ones the target has                 |
+| `squad.role`  | no       | The agent's role in every squad it's in, unless a squad gives it another. The default is `member` |
+| `sections`    | no       | The text of each slot, by slot id                                                                 |
+| `traits`      | no       | Opt-in traits, as an id or `{ id, params }`                                                       |
 
 ### Traits
 
@@ -190,9 +192,15 @@ agents:
   - { id: qa, traits: [merge-on-pass] }
 vars:
   owner: Sam Lee
-squad:
-  name: My squad
-  leader: dispatcher
+squads:
+  product:
+    name: Product
+    leader: dispatcher
+    members: [planner, builder, qa]
+  review:
+    name: Review
+    leader: qa
+    members: [{ id: builder, role: Fixes what the review finds. }]
 overrides:
   workflows.request.steps.planning: { replace: overrides/planning.md }
   traits.global.01-owner: { append: overrides/owner-extra.md }
@@ -207,7 +215,8 @@ overrides:
 | `workflows` | The workflows the target uses, in order                                                                                                                                                                                                             |
 | `agents`    | The agents the target syncs, each as an id, or as `{ id, traits }` to give it opt-in traits, `{ id, model }` to give it another model, or `{ id, traits, model }` for both, in this target only. Every agent a column hands off to has to be listed |
 | `vars`      | Values the texts reference as `{{vars.<name>}}`. The Multica connector reads `vars.owner` for `handoff: owner`                                                                                                                                      |
-| `squad`     | `name`, `leader` and an optional `instructions` file, which replaces `squad.md`                                                                                                                                                                     |
+| `squad`     | One squad of every agent the target lists: `name`, `leader` and an optional `instructions` file, which replaces `squad.md`. A target has `squad` or `squads`, not both                                                                              |
+| `squads`    | Squads by id, each with `name`, `leader`, `members` and an optional `instructions` file, which replaces `squads/<id>.md`. A member is an agent id, or `{ id, role }` to give it a role in this squad                                                |
 | `overrides` | Text that replaces or extends a step or a trait for this target only                                                                                                                                                                                |
 
 An override's key is `workflows.<id>.steps.<column>`, `traits.<id>` or `traits.global.<id>`, and its value is `{ replace: <file> }` or `{ append: <file> }`, with a path from the target's folder that stays inside the setup. `append` adds the file's text after the original, with a blank line between them. Each override must change something that exists, so a typo in a key fails `validate` instead of doing nothing.
@@ -218,9 +227,11 @@ A target's traits let it choose a behaviour without a copy of the agent, like ho
 
 A target's model lets one workspace run an agent on another model without a copy of the agent, like `planner` above. It takes the same `{ id, thinking }` as the agent's own `model`, both required, and replaces it for this target only: in the rendered agent, in `{{agent.model.id}}` and `{{agent.model.thinking}}`, and in what the connector syncs. Every other target keeps the agent's own model.
 
+A target's squads let one workspace run several teams, like a product squad and a review squad that share the builder. An agent is in a squad when it leads it or `members` lists it, so an agent in no squad is in none. Its role there is the one its `{ id, role }` gives, then its own `squad.role`, then `member`. Each squad needs a name no other squad of the target has, since the connector matches squads by name. `validate` reports each mistake with its field, like `squads.review.members[0]: ghost is not one of the target's agents`.
+
 ### References in text
 
-Steps, traits, sections, templates and the squad's instructions can reference values, which render when the target does:
+Steps, traits, sections, templates and each squad's instructions can reference values, which render when the target does:
 
 | Reference                          | Renders                                                        | Works in                                 |
 | ---------------------------------- | -------------------------------------------------------------- | ---------------------------------------- |
@@ -261,7 +272,7 @@ Layers merge by id:
 
 - **An item replaces the same item below it whole.** Agents, templates, opt-in traits, global traits, targets and skills each resolve in the highest layer that has them.
 - **Steps change one at a time.** The highest layer with a `workflow.yaml` owns a workflow. A layer above it with only `workflows/<id>/steps/` replaces those steps and keeps the rest.
-- **The squad's instructions** come from the highest layer with a `squad.md`, unless a target has its own.
+- **A squad's instructions** come from the highest layer with a `squad.md`, or with a `squads/<id>.md` for each of `squads`, unless a target has its own.
 
 `10xagents install` pins every GitHub source to a commit in `10xagents.lock`, with a hash of its files, so the same setup renders the same prompts on every machine. `validate`, `build`, `plan` and `sync` on a local setup read GitHub sources only from the lock, and stop with "run 10xagents install" for one that isn't in it. `install --update` moves each source to its ref's latest commit, and a source written with a full commit SHA keeps it. A setup opened straight from GitHub or by a bundled name uses its own lock where it has one, and resolves the rest when it runs.
 

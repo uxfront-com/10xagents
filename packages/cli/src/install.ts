@@ -98,6 +98,16 @@ const starterTarget = (setup: Setup, slug: string): Record<string, unknown> => {
     agents: first.agents,
     ...(Object.keys(first.vars).length > 0 ? { vars: first.vars } : {}),
     ...(first.squad ? { squad: { name: first.squad.name, leader: first.squad.leader } } : {}),
+    ...(Object.keys(first.squads).length > 0
+      ? {
+          squads: Object.fromEntries(
+            Object.entries(first.squads).map(([id, { instructions: _instructions, ...squad }]) => [
+              id,
+              squad,
+            ]),
+          ),
+        }
+      : {}),
   };
 };
 
