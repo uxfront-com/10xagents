@@ -1,6 +1,6 @@
 # @10xagents/connector-multica
 
-The Multica connector lets `10xagents` keep a [Multica](https://multica.ai) workspace in line with your setup: its agents, skills, squad, Default workflow and Agent context. It also measures how the team does there, from Multica's own records of requests, runs and reviews. It changes only what differs, and leaves what only a person can do, like creating an agent, to you.
+The Multica connector lets `10xagents` keep a [Multica](https://multica.ai) workspace in line with your setup: its agents, skills, squads, Default workflow and Agent context. It also measures how the team does there, from Multica's own records of requests, runs and reviews. It changes only what differs, and leaves what only a person can do, like creating an agent, to you.
 
 ## Install
 
@@ -29,9 +29,11 @@ workflows: [request]
 agents: [lead, builder, reviewer]
 vars:
   owner: Sam Lee
-squad:
-  name: Starter
-  leader: lead
+squads:
+  starter:
+    name: Starter
+    leader: lead
+    members: [builder, reviewer]
 ```
 
 Then compare and sync:
@@ -49,7 +51,7 @@ Each command uses one Multica CLI profile: the one `--profile` names, the only o
 | ------------------ | ----- | ------------------------------------------------------------------------------------------------------ |
 | `sharedContext`    | yes   | The global traits go into the workspace's Agent context, which Multica writes into every agent's brief |
 | `workflowPerIssue` | no    | Multica attaches workflows to projects, so an issue can't pick its own                                 |
-| `squads`           | yes   | The target's squad becomes a Multica squad, with its leader and each member's role                     |
+| `squads`           | yes   | Each of the target's squads becomes a Multica squad, with its leader and each member's role            |
 | `skills`           | yes   | The setup's and the target's skills are imported into the workspace and attached to agents             |
 | `metrics`          | 48    | Every metric in the Outcome, Review and Cost and time groups of the catalogue                          |
 
@@ -57,17 +59,17 @@ Each command uses one Multica CLI profile: the one `--profile` names, the only o
 
 `plan` compares each of these with the workspace, and `sync` applies what differs, in this order:
 
-| Item          | How it's matched             | What changes                                                                                 |
-| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| Skills        | By name                      | A skill that's missing, or whose files differ, is imported whole, replacing the live one     |
-| Agents        | By `name`                    | Instructions, description, model, thinking level and concurrency. Skills are only ever added |
-| Squad         | By the target's `squad.name` | Its instructions, members, their roles and its leader                                        |
-| Workflow      | The workspace's Default      | Every column, with its name, handoff, step text and moves                                    |
-| Agent context | The workspace's own          | The global traits                                                                            |
+| Item          | How it's matched        | What changes                                                                                 |
+| ------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| Skills        | By name                 | A skill that's missing, or whose files differ, is imported whole, replacing the live one     |
+| Agents        | By `name`               | Instructions, description, model, thinking level and concurrency. Skills are only ever added |
+| Squads        | By each squad's `name`  | Its instructions, members, their roles and its leader. An agent can be in several squads     |
+| Workflow      | The workspace's Default | Every column, with its name, handoff, step text and moves                                    |
+| Agent context | The workspace's own     | The global traits                                                                            |
 
 A few things it leaves to you, and says so with a `!` line:
 
-- **Agents and squads.** It never creates one, so create each agent and the squad with the names the setup gives, then run `sync` again.
+- **Agents and squads.** It never creates one, so create each agent and squad with the names the setup gives, then run `sync` again.
 - **Disabled skills.** A run loads only enabled skills, so a skill that's attached but switched off has to be switched on in the agent's Skills tab.
 - **The owner.** `handoff: owner` goes to the workspace member whose full name is `vars.owner`, or whose first name is, when only one member matches. A name that matches nobody, or several people, stops the workflow's sync until you fix it.
 

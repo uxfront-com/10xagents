@@ -1,4 +1,4 @@
-// The Multica connector: syncs a target's agents, skills, squad, workflows and Agent context to
+// The Multica connector: syncs a target's agents, skills, squads, workflows and Agent context to
 // a Multica workspace through the `multica` CLI.
 
 import type {
@@ -63,13 +63,21 @@ export const validate = (rendered: RenderedSetup): ConnectorIssue[] => {
     }
   }
   for (const skill of rendered.skills) issues.push(...checkSkill(skill));
-  // Multica would keep the squad's instructions only if they're there to write.
-  if (rendered.squad && !rendered.squad.instructions.trim()) {
-    issues.push({
-      field: "squad.instructions",
-      message:
-        "renders empty: add squad.md to the setup or the target, or point squad.instructions at a file",
-    });
+  // Multica would keep a squad's instructions only if they're there to write.
+  for (const squad of rendered.squads) {
+    if (squad.instructions.trim()) continue;
+    issues.push(
+      rendered.target.squad
+        ? {
+            field: "squad.instructions",
+            message:
+              "renders empty: add squad.md to the setup or the target, or point squad.instructions at a file",
+          }
+        : {
+            field: `squads.${squad.id}.instructions`,
+            message: `renders empty: add squads/${squad.id}.md to the setup or the target, or point squads.${squad.id}.instructions at a file`,
+          },
+    );
   }
   issues.push(...checkWorkflows(rendered, mergeWorkflows(rendered)));
   return issues;

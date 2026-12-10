@@ -57,6 +57,21 @@ const withTargetAgents = (agents: string, extra: Record<string, string> = {}) =>
 });
 const calmTone = { "traits/tone.md": "---\nsection: role\n---\nCalm.\n" };
 
+/** The base setup, with the target's `squads` set to `lines`, and anything in `extra`. */
+const withSquads = (lines: string[], extra: string[] = []) =>
+  withTargetAgents("[alpha, beta]", {
+    "targets/t/target.yaml": [
+      "id: t",
+      "connector: fake",
+      "workflows: [flow]",
+      "agents: [alpha, beta]",
+      ...extra,
+      "squads:",
+      ...lines,
+      "",
+    ].join("\n"),
+  });
+
 describe("validate", () => {
   it("passes the ok fixture", () => {
     expect(validate(join(FIXTURES, "ok"))).toEqual([]);
@@ -580,6 +595,67 @@ describe("validate", () => {
       ).toEqual([
         "targets/t/traits/global/01-a.md: (file): has the name of the shared traits/global/01-a.md: change that one with an override instead",
       ]);
+    });
+  });
+
+  describe("squads", () => {
+    it("passes two squads that share a member", () => {
+      const files = withSquads([
+        "  one: { name: One, leader: alpha, members: [beta] }",
+        "  two: { name: Two, leader: beta, members: [{ id: alpha, role: Helps. }] }",
+      ]);
+      expect(run(writeSetup(files)).errors).toEqual([]);
+    });
+
+    it("reports an unknown leader or member, a member listed twice and a repeated name", () => {
+      expect(
+        errorsOf(
+          withSquads([
+            "  one: { name: Same, leader: ghost, members: [nobody, beta, { id: beta, role: R }] }",
+            "  two: { name: Same, leader: alpha, members: [alpha] }",
+          ]),
+        ),
+      ).toEqual([
+        "targets/t/target.yaml: squads.one.leader: ghost is not one of the target's agents",
+        "targets/t/target.yaml: squads.one.members[0]: nobody is not one of the target's agents",
+        "targets/t/target.yaml: squads.one.members[2]: lists beta twice",
+        "targets/t/target.yaml: squads.two.name: Same is also the name of squad one",
+      ]);
+    });
+
+    it("reports a missing name or leader, and a member that isn't an id or { id, role }", () => {
+      expect(
+        errorsOf(
+          withSquads(["  one: { name: One }", "  two: { leader: alpha, members: [{ id: beta }] }"]),
+        ),
+      ).toEqual([
+        "targets/t/target.yaml: squads.one.leader: is required",
+        "targets/t/target.yaml: squads.two.name: is required",
+        "targets/t/target.yaml: squads.two.members[0]: must be an agent id, or { id, role }",
+      ]);
+    });
+
+    it("refuses squads written as a list", () => {
+      expect(errorsOf(withSquads(["  - { name: One, leader: alpha }"]))).toEqual([
+        "targets/t/target.yaml: squads: must be squads by id, like { product: { name, leader } }",
+      ]);
+    });
+
+    it("refuses squad and squads together", () => {
+      expect(
+        errorsOf(
+          withSquads(
+            ["  one: { name: One, leader: beta }"],
+            ["squad: { name: Old, leader: alpha }"],
+          ),
+        ),
+      ).toEqual(["targets/t/target.yaml: squads: use squad or squads, not both"]);
+    });
+
+    it("refuses a squads instructions file that isn't there", () => {
+      expect(
+        errorsOf(withSquads(["  one: { name: One, leader: alpha, instructions: one.md }"])),
+      ).toEqual(["targets/t/target.yaml: squads.one.instructions: one.md doesn't exist"]);
     });
   });
 });

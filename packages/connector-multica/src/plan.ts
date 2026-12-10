@@ -154,10 +154,9 @@ export const planChanges = (rendered: RenderedSetup, live: MulticaLive): Change[
     }
   }
 
-  // The squad: its instructions, members, roles and leader.
-  if (rendered.squad) {
-    const squad = rendered.squad;
-    const found = live.squad;
+  // Each squad: its instructions, members, roles and leader.
+  for (const squad of rendered.squads) {
+    const found = live.squads.find((candidate) => candidate.name === squad.name);
     if (!found) manual("squad", squad.name, `no squad named ${squad.name}; create it first`);
     else {
       const { lines, diff } = textDiff(norm(found.instructions), norm(squad.instructions));
@@ -174,7 +173,7 @@ export const planChanges = (rendered: RenderedSetup, live: MulticaLive): Change[
           diff,
         );
       }
-      for (const agent of rendered.agents) {
+      for (const agent of rendered.agents.filter(({ id }) => Object.hasOwn(squad.members, id))) {
         const liveAgent = liveById.get(agent.id);
         if (!liveAgent) continue;
         const role = squad.members[agent.id] ?? agent.role;

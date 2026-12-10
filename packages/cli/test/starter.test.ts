@@ -36,12 +36,20 @@ describe("the bundled starter setup", () => {
     expect(readdirSync(join(out, "agents")).toSorted()).toEqual(AGENTS.map((id) => `${id}.md`));
     const files = [
       ...AGENTS.map((id) => join("agents", `${id}.md`)),
-      "squad.md",
+      join("squads", "starter.md"),
       join("workflows", "request.json"),
     ];
     for (const file of files) {
       expect(readFileSync(join(out, file), "utf8"), file).not.toContain("{{");
     }
+    expect(readdirSync(out)).not.toContain("squad.md");
+  });
+
+  it("keeps squad.md, for the setups init wrote with the single squad key, the same as its squad's", () => {
+    const starter = join(SETUPS, "starter");
+    expect(readFileSync(join(starter, "squad.md"), "utf8")).toBe(
+      readFileSync(join(starter, "squads", "starter.md"), "utf8"),
+    );
   });
 
   it("is what init extends by default, and its starter target validates and builds", async () => {
@@ -53,12 +61,15 @@ describe("the bundled starter setup", () => {
     const target = readFileSync(join(cwd, ".10xagents", "targets", "main", "target.yaml"), "utf8");
     expect(target).toContain("connector: multica");
     expect(target).toContain("owner: Owner");
-    expect(target).toContain("leader: lead");
+    expect(target).toContain(
+      "squads:\n  starter:\n    name: Starter\n    leader: lead\n    members:\n      - builder\n      - reviewer\n",
+    );
     expect(target).toContain("workflows:\n  - request\n");
     expect(readFileSync(join(cwd, ".10xagents", LOCK_FILE), "utf8")).toContain('"sources": {}');
 
     expect(await cli(cwd, ["validate"], options())).toBe(0);
     expect(await cli(cwd, ["build", "--target", "main", "--out", "out"], options())).toBe(0);
     expect(readdirSync(join(cwd, "out", "agents"))).toHaveLength(3);
+    expect(readdirSync(join(cwd, "out", "squads"))).toEqual(["starter.md"]);
   });
 });

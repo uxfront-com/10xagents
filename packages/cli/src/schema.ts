@@ -140,6 +140,20 @@ const TargetAgentSchema = v.union(
 );
 export type TargetAgent = v.InferOutput<typeof TargetAgentSchema>;
 
+/** A squad member: its agent id, or `{ id, role }` to give it a role in this squad. */
+const SquadMemberSchema = v.union(
+  [Id, v.strictObject({ id: Id, role: Text })],
+  "must be an agent id, or { id, role }",
+);
+
+/** One squad of a target's `squads`, by its id. */
+const SquadSchema = v.strictObject({
+  name: Text,
+  leader: Id,
+  members: v.optional(v.array(SquadMemberSchema), []),
+  instructions: v.optional(Text),
+});
+
 export const TargetSchema = v.strictObject({
   id: Id,
   workspace: v.optional(Text),
@@ -152,6 +166,17 @@ export const TargetSchema = v.strictObject({
     {},
   ),
   squad: v.optional(v.strictObject({ name: Text, leader: Id, instructions: v.optional(Text) })),
+  squads: v.optional(
+    v.pipe(
+      // A YAML list would pass as a record keyed by index, so `squads` refuses one first.
+      v.custom<unknown>(
+        (input) => !Array.isArray(input),
+        "must be squads by id, like { product: { name, leader } }",
+      ),
+      v.record(Id, SquadSchema),
+    ),
+    {},
+  ),
   overrides: v.optional(v.record(v.string(), OverrideSchema), {}),
 });
 export type Target = v.InferOutput<typeof TargetSchema>;
