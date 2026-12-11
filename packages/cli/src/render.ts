@@ -27,7 +27,10 @@ export interface RenderedAgent {
   description: string;
   /** The template the prompt was rendered with. */
   template: string;
-  model: { id: string; thinking: string };
+  /** Where the agent runs, as the target names it. A connector matches it on its platform. */
+  runtime?: string;
+  /** `thinking` is missing when the setup gives the model no thinking level. */
+  model: { id: string; thinking?: string };
   concurrency: number;
   skills: string[];
   /** The agent's default role in a squad: `squad.role`, or `member`. */
@@ -190,10 +193,12 @@ export const renderTarget = (
       pieces.map((piece) => interpolate(piece.text, scope, report(piece.file, piece.field))),
     );
 
-  // Agents, the traits the target adds to each, with the entry's index, and the target's models.
+  // Agents, the traits the target adds to each, with the entry's index, and the target's runtimes
+  // and models.
   const agentIds = target.agents.map((entry) => (typeof entry === "string" ? entry : entry.id));
   const agents: LoadedAgent[] = [];
   const targetTraits = new Map<string, { index: number; traits: readonly TraitRef[] }>();
+  const targetRuntimes = new Map<string, string>();
   const targetModels = new Map<string, Agent["model"]>();
   target.agents.forEach((entry, index) => {
     const id = agentIds[index] ?? "";
@@ -203,6 +208,7 @@ export const renderTarget = (
     }
     if (typeof entry !== "string") {
       targetTraits.set(id, { index, traits: entry.traits });
+      if (entry.runtime !== undefined) targetRuntimes.set(id, entry.runtime);
       if (entry.model) targetModels.set(id, entry.model);
     }
     const agent = setup.agents.get(id);
@@ -312,6 +318,7 @@ export const renderTarget = (
     checkTemplate(template, diagnostics);
 
     const role = agent.squad?.role ?? "member";
+    const runtime = targetRuntimes.get(agent.id);
     const model = targetModels.get(agent.id) ?? agent.model;
     const agentScope: Scope = {
       ...scope,
@@ -320,6 +327,7 @@ export const renderTarget = (
         name: agent.name,
         description: agent.description,
         template: template.id,
+        ...(runtime === undefined ? {} : { runtime }),
         model,
         concurrency: agent.concurrency,
         squad: { role },
@@ -428,7 +436,8 @@ export const renderTarget = (
       name: agent.name,
       description: agent.description,
       template: template.id,
-      model: { id: model.id, thinking: model.thinking },
+      ...(runtime === undefined ? {} : { runtime }),
+      model: { ...model },
       concurrency: agent.concurrency,
       skills: [...agent.skills],
       role,

@@ -25,10 +25,24 @@ export interface LiveSkill {
   files: Record<string, string>;
 }
 
+/** A runtime: an agent CLI on one machine. */
+export interface LiveRuntime {
+  id: string;
+  /** The name `multica runtime list` prints. */
+  name: string;
+  /** The name its owner gave it in Multica, when they gave one. */
+  custom_name?: string;
+  /** The agent CLI it runs, like `claude` or `codex`. */
+  provider: string;
+  status: string;
+}
+
 export interface LiveAgent {
   id: string;
   name: string;
   description: string;
+  /** The id of the runtime the agent runs on. */
+  runtime_id: string;
   model: string;
   thinking_level: string;
   max_concurrent_tasks: string;
@@ -67,6 +81,8 @@ export type MulticaLive = {
   context: string;
   members: LiveMember[];
   skills: LiveSkill[];
+  /** The workspace's runtimes. Empty when the target names none, since no one reads them then. */
+  runtimes: LiveRuntime[];
   agents: LiveAgent[];
   /** Each squad of the target that the workspace has, found by its name. */
   squads: LiveSquad[];
@@ -153,12 +169,26 @@ export const pull = async (
     return { id: text(listed.id), name: text(listed.name), files };
   });
 
+  const namesRuntime = target.agents.some(
+    (entry) => typeof entry !== "string" && entry.runtime !== undefined,
+  );
+  const runtimes = (namesRuntime ? rows(json(["runtime", "list"]), "runtime list") : []).map(
+    (runtime): LiveRuntime => ({
+      id: text(runtime.id),
+      name: text(runtime.name),
+      ...(runtime.custom_name ? { custom_name: text(runtime.custom_name) } : {}),
+      provider: text(runtime.provider),
+      status: text(runtime.status),
+    }),
+  );
+
   const agents = rows(json(["agent", "list"]), "agent list").map((listed): LiveAgent => {
     const full = row(json(["agent", "get", text(listed.id)]), "agent get");
     return {
       id: text(listed.id),
       name: text(listed.name),
       description: text(full.description),
+      runtime_id: text(full.runtime_id),
       model: text(full.model),
       thinking_level: text(full.thinking_level),
       max_concurrent_tasks: text(full.max_concurrent_tasks),
@@ -210,6 +240,7 @@ export const pull = async (
     context: agentContext,
     members,
     skills,
+    runtimes,
     agents,
     squads,
     squad: squads.find((squad) => squad.name === target.squad?.name) ?? null,

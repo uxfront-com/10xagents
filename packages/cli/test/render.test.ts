@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildFiles, stableJson } from "../src/build.ts";
-import { baseSetup, FIXTURES, promptOf, renderOk, run } from "./helpers.ts";
+import { baseSetup, FIXTURES, promptOf, renderOk, run, writeSetup } from "./helpers.ts";
 import type { Files } from "./helpers.ts";
 
 const target = (lines: string[]): Files => ({
@@ -213,6 +213,56 @@ describe("render", () => {
     expect(buildFiles(rendered).get("agents/beta.md")).toContain(
       "model:\n  id: m2\n  thinking: high\n",
     );
+  });
+
+  it("leaves a thinking level the model doesn't give out of the agent and its file", () => {
+    const files = {
+      ...baseSetup(),
+      "agents/beta.yaml": BETA.replace(
+        "model: { id: test-model, thinking: low }",
+        "model: { id: m }",
+      ),
+    };
+    const rendered = renderOk(files);
+    expect(rendered.agents.find((agent) => agent.id === "beta")?.model).toEqual({ id: "m" });
+    expect(buildFiles(rendered).get("agents/beta.md")).toContain("model:\n  id: m\nname: Beta\n");
+    expect(
+      run(
+        writeSetup({
+          ...files,
+          "agents/beta.yaml": (files["agents/beta.yaml"] ?? "").replace(
+            "  handback: The result.",
+            "  handback: At {{agent.model.thinking}}.",
+          ),
+        }),
+      ).errors,
+    ).toEqual([
+      "agents/beta.yaml: sections.handback: {{agent.model.thinking}} is not a text field of the agent",
+    ]);
+  });
+
+  it("gives an agent a target's runtime, in its rendered agent, its texts and its file", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "agents/beta.yaml": BETA.replace(
+        "  handback: The result.",
+        "  handback: On {{agent.runtime}} with {{agent.model.id}}.",
+      ),
+      "targets/t/target.yaml": [
+        "id: t",
+        "connector: fake",
+        "workflows: [flow]",
+        "agents: [alpha, { id: beta, runtime: codex, model: { id: m2 } }]",
+        "",
+      ].join("\n"),
+    });
+    const agentOf = (id: string) => rendered.agents.find((agent) => agent.id === id);
+    expect(agentOf("beta")).toMatchObject({ runtime: "codex", model: { id: "m2" } });
+    expect(agentOf("beta")?.model).not.toHaveProperty("thinking");
+    expect(agentOf("alpha")).not.toHaveProperty("runtime");
+    expect(promptOf(rendered, "beta")).toContain("On codex with m2.");
+    expect(buildFiles(rendered).get("agents/beta.md")).toContain("name: Beta\nruntime: codex\n");
+    expect(buildFiles(rendered).get("agents/alpha.md")).not.toContain("runtime:");
   });
 
   it("applies a target entry's traits and model together", () => {

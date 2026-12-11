@@ -3,7 +3,7 @@
 
 import type { Change, RenderedSetup, RenderedSkill } from "10xagents";
 
-import type { LiveAgent, LiveMember, MulticaLive } from "./pull.ts";
+import type { LiveAgent, LiveMember, LiveRuntime, MulticaLive } from "./pull.ts";
 import { skillFiles } from "./skills.ts";
 import type { Handler, StepSpec } from "./steps.ts";
 import { customKeys, keyAt, stepsFor } from "./steps.ts";
@@ -32,7 +32,46 @@ const SETTINGS = [
   ["max_concurrent_tasks", "max-concurrent-tasks"],
 ] as const;
 
+/** The settings that belong to the runtime an agent runs on. */
+const RUNTIME_SETTINGS: ReadonlySet<string> = new Set(["model", "thinking_level"]);
+
+/** The status of a runtime whose machine is connected. */
+const ONLINE = "online";
+
 const memberName = (member: LiveMember): string => member.name.toLowerCase();
+
+/** The runtime a target names for an agent, or why no one runtime is it. */
+interface NamedRuntime {
+  runtime?: LiveRuntime;
+  problem?: string;
+}
+
+/**
+ * The runtime `wanted` names for an agent that runs on `current`. That's the agent's own runtime
+ * when it matches, since any runtime of a provider meets a target that names the provider.
+ * Otherwise it's the only one that matches, counting only those online when some are: a workspace
+ * keeps its offline runtimes, often under the name of one that's online.
+ */
+const namedRuntime = (
+  runtimes: readonly LiveRuntime[],
+  wanted: string,
+  current: string,
+): NamedRuntime => {
+  const matches = runtimes.filter((runtime) =>
+    [runtime.id, runtime.name, runtime.custom_name, runtime.provider].includes(wanted),
+  );
+  const own = matches.find((runtime) => runtime.id === current);
+  if (own) return { runtime: own };
+  const online = matches.filter((runtime) => runtime.status === ONLINE);
+  const candidates = online.length > 0 ? online : matches;
+  const [only] = candidates;
+  if (only && candidates.length === 1) return { runtime: only };
+  return {
+    problem: only
+      ? `runtime ${wanted} matches ${candidates.map((runtime) => runtime.name).join(" and ")}: write one's name, or its id from \`multica runtime list\``
+      : `runtime ${wanted}: no runtime has this id, name or provider; \`multica runtime list\` shows them`,
+  };
+};
 
 /** Every change that makes `live` match `rendered`, in the order `apply` makes them. */
 export const planChanges = (rendered: RenderedSetup, live: MulticaLive): Change[] => {
@@ -105,17 +144,34 @@ export const planChanges = (rendered: RenderedSetup, live: MulticaLive): Change[
       args.push("--instructions", agent.instructions.replace(/\n+$/, ""));
       notes.push(`instructions (${differ(lines)})`);
     }
+    // The runtime goes in the same update as the model, since Multica checks one against the
+    // other. While no one runtime matches, the model and the thinking level wait for it.
+    const { runtime, problem }: NamedRuntime =
+      agent.runtime === undefined
+        ? {}
+        : namedRuntime(live.runtimes, agent.runtime, found.runtime_id);
+    if (runtime && runtime.id !== found.runtime_id) {
+      const from = live.runtimes.find((candidate) => candidate.id === found.runtime_id);
+      args.push("--runtime-id", runtime.id);
+      notes.push(`runtime: ${from?.name ?? found.runtime_id} → ${runtime.name}`);
+    }
     const want: Record<(typeof SETTINGS)[number][0], string> = {
       description: agent.description,
       model: agent.model.id,
-      thinking_level: agent.model.thinking,
+      thinking_level: agent.model.thinking ?? "",
       max_concurrent_tasks: String(agent.concurrency),
     };
     for (const [key, flag] of SETTINGS) {
       const have = found[key];
-      if (want[key] && have !== want[key]) {
+      if (have === want[key] || (problem && RUNTIME_SETTINGS.has(key))) continue;
+      // An empty setting leaves the agent's alone, except a thinking level: a model without one
+      // clears the agent's, which a runtime with no thinking level refuses to keep.
+      if (want[key]) {
         args.push(`--${flag}`, want[key]);
         notes.push(`${flag}: ${preview(have)} → ${preview(want[key])}`);
+      } else if (key === "thinking_level") {
+        args.push(`--${flag}`, "");
+        notes.push(`${flag}: ${preview(have)} → none`);
       }
     }
     if (args.length > 0) {
@@ -131,6 +187,7 @@ export const planChanges = (rendered: RenderedSetup, live: MulticaLive): Change[
         diff,
       );
     }
+    if (problem) manual("agent", agent.id, `${agent.name}: ${problem}`);
     // Skills are only ever added: a skill attached by hand stays.
     const wanted = [...new Set(agent.skills)].filter((name) => skillNames.has(name));
     const missing = wanted.filter((name) => !found.skills.some((skill) => skill.name === name));

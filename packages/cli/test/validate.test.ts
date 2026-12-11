@@ -395,16 +395,16 @@ describe("validate", () => {
 
     it("refuses an entry with an unknown field", () => {
       expect(errorsOf(withTargetAgents("[alpha, { id: beta, traits: [], extra: 1 }]"))).toEqual([
-        "targets/t/target.yaml: agents[1]: must be an agent id, or { id } with traits, model or both",
+        "targets/t/target.yaml: agents[1]: must be an agent id, or { id } with traits, runtime or model",
       ]);
     });
   });
 
   describe("a target's model for an agent", () => {
     const entryError =
-      "targets/t/target.yaml: agents[1]: must be an agent id, or { id } with traits, model or both";
+      "targets/t/target.yaml: agents[1]: must be an agent id, or { id } with traits, runtime or model";
 
-    it("refuses an entry with neither traits nor model, or with an unknown field", () => {
+    it("refuses an entry with no traits, runtime or model, or with an unknown field", () => {
       expect(errorsOf(withTargetAgents("[alpha, { id: beta }]"))).toEqual([entryError]);
       expect(
         errorsOf(
@@ -413,16 +413,26 @@ describe("validate", () => {
       ).toEqual([entryError]);
     });
 
-    it("refuses a model without id or thinking, or with an unknown field", () => {
+    it("refuses a model without an id, with an empty thinking level, or with an unknown field", () => {
       for (const model of [
-        "{ id: m2 }",
         "{ thinking: low }",
+        '{ id: m2, thinking: "" }',
         "{ id: m2, thinking: low, extra: 1 }",
       ]) {
         expect(errorsOf(withTargetAgents(`[alpha, { id: beta, model: ${model} }]`))).toEqual([
           entryError,
         ]);
       }
+    });
+
+    it("takes a model with no thinking level, in an agent's file and in a target's entry", () => {
+      const files = withTargetAgents("[alpha, { id: beta, model: { id: m2 } }]", {
+        "agents/alpha.yaml": agent(okSections).replace(
+          "model: { id: test-model, thinking: low }",
+          "model: { id: test-model }",
+        ),
+      });
+      expect(run(writeSetup(files)).errors).toEqual([]);
     });
 
     it("takes a model equal to the agent's own", () => {
@@ -432,10 +442,35 @@ describe("validate", () => {
       expect(run(writeSetup(files)).errors).toEqual([]);
     });
 
-    it("keeps traits on the entry's type, and adds an optional model", () => {
+    it("keeps traits on the entry's type, and adds an optional runtime and model", () => {
       type Entry = Exclude<TargetAgent, string>;
       expectTypeOf<Entry["traits"]>().toEqualTypeOf<TraitRef[]>();
-      expectTypeOf<Entry["model"]>().toEqualTypeOf<{ id: string; thinking: string } | undefined>();
+      expectTypeOf<Entry["runtime"]>().toEqualTypeOf<string | undefined>();
+      expectTypeOf<Entry["model"]>().toEqualTypeOf<
+        { id: string; thinking?: string | undefined } | undefined
+      >();
+    });
+  });
+
+  describe("a target's runtime for an agent", () => {
+    it("takes a runtime alone, or with traits and a model", () => {
+      for (const entry of [
+        "{ id: beta, runtime: codex }",
+        "{ id: beta, runtime: Codex (studio), model: { id: m2 } }",
+        "{ id: beta, traits: [tone], runtime: codex, model: { id: m2, thinking: low } }",
+      ]) {
+        const files = withTargetAgents(`[alpha, ${entry}]`, calmTone);
+        expect(run(writeSetup(files)).errors).toEqual([]);
+      }
+    });
+
+    it("refuses an empty runtime, and a runtime in an agent's own file", () => {
+      expect(errorsOf(withTargetAgents('[alpha, { id: beta, runtime: "" }]'))).toEqual([
+        "targets/t/target.yaml: agents[1]: must be an agent id, or { id } with traits, runtime or model",
+      ]);
+      expect(errorsOf(withAgent(agent(["runtime: codex", ...okSections])))).toEqual([
+        "agents/alpha.yaml: runtime: is not a known field",
+      ]);
     });
   });
 

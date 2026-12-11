@@ -59,13 +59,13 @@ Each command uses one Multica CLI profile: the one `--profile` names, the only o
 
 `plan` compares each of these with the workspace, and `sync` applies what differs, in this order:
 
-| Item          | How it's matched        | What changes                                                                                 |
-| ------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
-| Skills        | By name                 | A skill that's missing, or whose files differ, is imported whole, replacing the live one     |
-| Agents        | By `name`               | Instructions, description, model, thinking level and concurrency. Skills are only ever added |
-| Squads        | By each squad's `name`  | Its instructions, members, their roles and its leader. An agent can be in several squads     |
-| Workflow      | The workspace's Default | Every column, with its name, handoff, step text and moves                                    |
-| Agent context | The workspace's own     | The global traits                                                                            |
+| Item          | How it's matched        | What changes                                                                                          |
+| ------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| Skills        | By name                 | A skill that's missing, or whose files differ, is imported whole, replacing the live one              |
+| Agents        | By `name`               | Instructions, description, runtime, model, thinking level and concurrency. Skills are only ever added |
+| Squads        | By each squad's `name`  | Its instructions, members, their roles and its leader. An agent can be in several squads              |
+| Workflow      | The workspace's Default | Every column, with its name, handoff, step text and moves                                             |
+| Agent context | The workspace's own     | The global traits                                                                                     |
 
 A few things it leaves to you, and says so with a `!` line:
 
@@ -76,6 +76,27 @@ A few things it leaves to you, and says so with a `!` line:
 It also never removes a skill from an agent, since one you attached by hand stays, and never moves a project to another workflow: a project on another one shows as a `·` line with the command that switches it back. The Agent context describes the workflow, so while the workflow can't sync, the context waits too.
 
 Skills are checked before anything is read. Each one needs a `SKILL.md` whose `name` matches its folder, and none can hold a file Multica's import leaves out, like a dotfile, a licence or a binary, since that file would show as a change on every run.
+
+## Runtimes and thinking levels
+
+A Multica agent runs on a runtime: one agent CLI on one machine, like Codex on your laptop. You pick it when you create the agent. A target can name another one for the agent, with a model that runtime has:
+
+```yaml
+agents:
+  - lead
+  - { id: builder, runtime: codex, model: { id: gpt-6.1-sol, thinking: high } }
+  - { id: reviewer, runtime: cursor, model: { id: your-model } }
+```
+
+`runtime` takes a runtime's id, name or provider, as `multica runtime list` prints them, or the name you gave it in Multica. `sync` moves the agent there in the same update as its model and thinking level, since Multica checks both against the runtime. It picks the runtime this way:
+
+- An agent that's already on a matching runtime stays there. So `runtime: codex` leaves an agent on any Codex runtime alone.
+- When several runtimes match, it takes the only one that's online.
+- When none matches, or several still do, it prints a `!` line and moves nothing. The agent's model and thinking level wait until one runtime matches, since they belong to it. Its instructions, description and concurrency still sync.
+
+Some agent CLIs have no thinking level, like Cursor Agent and GitHub Copilot CLI. Multica refuses one on their runtimes, and that fails the agent's whole update, its instructions included. For an agent there, leave `thinking` out of its `model`, like `reviewer` above. `sync` then sends no thinking level, and clears the one the agent has.
+
+A model's `id` and `thinking` go to Multica as they are. To read the exact values, set a model and a thinking level on one agent in Multica, then find its `model` and `thinking_level` in `multica agent list --output json`.
 
 ## Workflows on Multica
 

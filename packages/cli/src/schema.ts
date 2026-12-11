@@ -25,8 +25,11 @@ const TraitRefSchema = v.union(
   "must be a trait id, or { id, params }",
 );
 
-/** An agent's model, in its own file or in a target's entry for it. */
-const ModelSchema = v.strictObject({ id: Text, thinking: Text });
+/**
+ * An agent's model, in its own file or in a target's entry for it. It has no `thinking` where the
+ * platform has no thinking level to set.
+ */
+const ModelSchema = v.strictObject({ id: Text, thinking: v.optional(Text) });
 
 export const AgentSchema = v.strictObject({
   id: Id,
@@ -114,11 +117,12 @@ const OverrideSchema = v.union(
 );
 export type Override = v.InferOutput<typeof OverrideSchema>;
 
-const TARGET_AGENT_SHAPE = "must be an agent id, or { id } with traits, model or both";
+const TARGET_AGENT_SHAPE = "must be an agent id, or { id } with traits, runtime or model";
 
 /**
- * An agent a target lists: its id, or `{ id }` with `traits` to add opt-in traits in this target,
- * `model` to replace the agent's model in this target only, or both. `traits` is `[]` without it.
+ * An agent a target lists: its id, or `{ id }` with any of `traits` to add opt-in traits in this
+ * target, `runtime` to name where the agent runs there, and `model` to replace the agent's model
+ * in this target only. `traits` is `[]` without it.
  */
 const TargetAgentSchema = v.union(
   [
@@ -127,10 +131,12 @@ const TargetAgentSchema = v.union(
       v.strictObject({
         id: Id,
         traits: v.optional(v.array(TraitRefSchema)),
+        runtime: v.optional(Text),
         model: v.optional(ModelSchema),
       }),
       v.check(
-        (entry) => entry.traits !== undefined || entry.model !== undefined,
+        (entry) =>
+          entry.traits !== undefined || entry.runtime !== undefined || entry.model !== undefined,
         TARGET_AGENT_SHAPE,
       ),
       v.transform((entry) => ({ ...entry, traits: entry.traits ?? [] })),

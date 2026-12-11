@@ -123,11 +123,24 @@ if (a === "agent" && b === "get") {
   scoped();
   out(agent(c));
 }
+if (a === "runtime" && b === "list") {
+  scoped();
+  out(state.runtimes ?? []);
+}
 if (a === "agent" && b === "update") {
   scoped();
   const target = agent(c);
+  // As Multica does, refuse the whole update when the runtime the agent ends on takes no thinking
+  // level and the agent would keep or get one.
+  const runtimeId = flag("--runtime-id") ?? target.runtime_id;
+  const runtime = (state.runtimes ?? []).find((item) => item.id === runtimeId);
+  if (flag("--runtime-id") !== undefined && !runtime) fail(`no runtime ${runtimeId}`);
+  if (runtime?.thinking === false && (flag("--thinking-level") ?? target.thinking_level)) {
+    fail(`runtime "${runtime.provider}" does not support a per-agent reasoning effort`);
+  }
   for (const [option, field] of [
     ["--instructions", "instructions"],
+    ["--runtime-id", "runtime_id"],
     ["--description", "description"],
     ["--model", "model"],
     ["--thinking-level", "thinking_level"],
