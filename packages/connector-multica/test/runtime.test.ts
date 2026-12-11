@@ -18,6 +18,10 @@ const CODEX: Runtime = {
   provider: "codex",
   status: "online",
 };
+/** A second Codex runtime, on another machine. */
+const LAPTOP: Runtime = { ...CODEX, id: "rt-codex-2", name: "Codex (laptop)" };
+/** An offline runtime the workspace kept, under the name of the one that's online. */
+const STALE: Runtime = { ...CODEX, id: "rt-codex-old", status: "offline" };
 /** A runtime that takes no thinking level, as Multica's Cursor Agent does. */
 const CURSOR: Runtime = {
   id: "rt-cursor",
@@ -170,14 +174,29 @@ describe("a target's runtime for an agent", () => {
         render(withAgents(`[{ id: alpha, runtime: ${runtime} }, beta]`)),
         multica.env,
       );
+      expect(manualOf(summaries(changes)), runtime).toEqual([]);
       expect(alphaLine(summaries(changes)), runtime).not.toContain("runtime:");
       expect(updatesOf(multica).flat(), runtime).not.toContain("--runtime-id");
     }
   });
 
+  it("leaves the agent on its own runtime when another one matches too, online or not", async () => {
+    for (const status of ["online", "offline"]) {
+      const own: Runtime = { ...LAPTOP, status };
+      const state = onClaude(own, CODEX);
+      for (const agent of state.agents) agent.runtime_id = own.id;
+      const multica = fake(state);
+      const { changes } = await syncWith(
+        render(withAgents("[{ id: alpha, runtime: codex }, beta]")),
+        multica.env,
+      );
+      expect(manualOf(summaries(changes)), status).toEqual([]);
+      expect(updatesOf(multica).flat(), status).not.toContain("--runtime-id");
+    }
+  });
+
   it("picks the one runtime that's online when several match", async () => {
-    const stale: Runtime = { ...CODEX, id: "rt-codex-old", status: "offline" };
-    const multica = fake(onClaude(stale, CODEX));
+    const multica = fake(onClaude(STALE, CODEX));
     const { failed } = await syncWith(
       render(withAgents("[{ id: alpha, runtime: Codex (studio), model: { id: gpt } }, beta]")),
       multica.env,
@@ -186,9 +205,19 @@ describe("a target's runtime for an agent", () => {
     expect(alphaOf(multica)?.runtime_id).toBe("rt-codex");
   });
 
-  it("prints ! when no runtime matches or several do, and holds the agent's model back", async () => {
+  it("picks the only runtime that matches, even when it's offline", async () => {
+    const multica = fake(onClaude(STALE));
+    const { failed } = await syncWith(
+      render(withAgents("[{ id: alpha, runtime: codex, model: { id: gpt } }, beta]")),
+      multica.env,
+    );
+    expect(failed).toEqual([]);
+    expect(alphaOf(multica)?.runtime_id).toBe("rt-codex-old");
+  });
+
+  it("prints ! when no runtime matches or several do, and holds the agent's model and thinking level back", async () => {
     const rendered = render(
-      withAgents("[{ id: alpha, runtime: codex, model: { id: gpt } }, beta]"),
+      withAgents("[{ id: alpha, runtime: codex, model: { id: gpt, thinking: high } }, beta]"),
     );
     const none = fake(onClaude());
     const first = await syncWith(rendered, none.env);
@@ -198,10 +227,14 @@ describe("a target's runtime for an agent", () => {
     expect(alphaLine(summaries(first.changes))).toBe(
       "~ Alpha instructions (8 lines differ), description:  → Alpha does the work., max-concurrent-tasks: 1 → 2",
     );
-    expect(alphaOf(none)).toMatchObject({ runtime_id: "rt-claude", model: "" });
+    expect(alphaOf(none)).toMatchObject({
+      runtime_id: "rt-claude",
+      model: "",
+      thinking_level: "",
+    });
 
-    const laptop: Runtime = { ...CODEX, id: "rt-codex-2", name: "Codex (laptop)" };
-    const { changes } = await planWith(rendered, fake(onClaude(CODEX, laptop)).env);
+    // The line names the runtimes still in the running: the offline one is out.
+    const { changes } = await planWith(rendered, fake(onClaude(STALE, CODEX, LAPTOP)).env);
     expect(manualOf(summaries(changes))).toEqual([
       "! Alpha: runtime codex matches Codex (studio) and Codex (laptop): write one's name, or its id from `multica runtime list`",
     ]);
