@@ -1,0 +1,6 @@
+---
+"10xagents": minor
+"@10xagents/connector-multica": minor
+---
+
+Add `runtime` to a target's entry for an agent, and make a model's `thinking` optional, so a setup can run an agent on another agent CLI, including one with no thinking level. `runtime` names where the agent runs in that target, alone or with `traits` and `model`, and `build` writes it with the agent's settings. The Multica connector's `plan` and `sync` match it against a runtime's id, name or provider, and move the agent there in the same update as its model. An agent already on a matching runtime stays there, the only runtime online is taken when several match, and no match, or several still, is a `!` line that holds the agent's model back. A `model` with no `thinking` sends no thinking level and clears the one the live agent has, since Multica refuses one on a runtime with no reasoning control. `RenderedAgent` gets an optional `runtime`, and `MulticaLive` gets `runtimes` and a `runtime_id` on each agent. A setup that names no runtime and gives every model a thinking level builds and syncs as before. **Breaking:** `RenderedAgent.model.thinking` is now optional, so a connector that reads it has to handle a model without one.

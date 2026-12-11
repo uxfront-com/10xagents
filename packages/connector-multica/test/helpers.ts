@@ -154,11 +154,22 @@ export interface FakeState {
     id: string;
     name: string;
     description: string;
+    /** The runtime the agent is on, for a workspace that has `runtimes`. */
+    runtime_id?: string;
     model: string;
     thinking_level: string;
     max_concurrent_tasks: number;
     instructions: string;
     skills: { id: string; name: string; enabled: boolean }[];
+  }[];
+  /** What `runtime list` prints. `thinking: false` makes the fake refuse a thinking level there. */
+  runtimes?: {
+    id: string;
+    name: string;
+    custom_name?: string;
+    provider: string;
+    status: string;
+    thinking?: boolean;
   }[];
   squads: {
     id: string;
@@ -230,7 +241,7 @@ export interface Fake {
 }
 
 const READS =
-  /^(workspace (list|get|member list)|skill (list|get)|agent (list|get)|squad (list|get|member list)|workflow (list|get)|project list)\b/;
+  /^(workspace (list|get|member list)|skill (list|get)|agent (list|get)|runtime list|squad (list|get|member list)|workflow (list|get)|project list)\b/;
 
 /** A fake Multica with `state`, a home with the profiles named, and an environment that leaks. */
 export const fake = (state: FakeState = freshState(), profiles: string[] = ["p1"]): Fake => {

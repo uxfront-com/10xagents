@@ -116,13 +116,15 @@ traits:
 | `id`          | yes      | Lower case letters, digits, `-` and `_`, matching the file name                                   |
 | `name`        | yes      | The agent's display name. The Multica connector matches live agents by it                         |
 | `description` | yes      | At most 255 characters, counted as code points                                                    |
-| `model`       | yes      | `id` and `thinking`, passed to the platform as they are                                           |
+| `model`       | yes      | `id`, and `thinking` for its thinking level, passed to the platform as they are                   |
 | `concurrency` | yes      | A whole number, 1 or more: how many runs the agent may have at once                               |
 | `template`    | no       | The template to render with (see [Template resolution](#template-resolution))                     |
 | `skills`      | no       | The skills to attach. The Multica connector attaches only the ones the target has                 |
 | `squad.role`  | no       | The agent's role in every squad it's in, unless a squad gives it another. The default is `member` |
 | `sections`    | no       | The text of each slot, by slot id                                                                 |
 | `traits`      | no       | Opt-in traits, as an id or `{ id, params }`                                                       |
+
+Leave `thinking` out of a `model` when the platform has no thinking level to set for the agent, like a Multica runtime with no reasoning control. The agent then gets none.
 
 ### Traits
 
@@ -188,7 +190,7 @@ workflows: [request]
 agents:
   - dispatcher
   - { id: planner, model: { id: claude-fable-5-2, thinking: high } }
-  - builder
+  - { id: builder, runtime: codex, model: { id: gpt-6.1-sol, thinking: high } }
   - { id: qa, traits: [merge-on-pass] }
 vars:
   owner: Sam Lee
@@ -206,18 +208,18 @@ overrides:
   traits.global.01-owner: { append: overrides/owner-extra.md }
 ```
 
-| Field       | What it holds                                                                                                                                                                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`        | The target's slug, matching its folder name                                                                                                                                                                                                         |
-| `workspace` | The platform's workspace. The default is the target's `id`                                                                                                                                                                                          |
-| `connector` | The connector's id, like `multica`                                                                                                                                                                                                                  |
-| `template`  | The template for every agent that names none                                                                                                                                                                                                        |
-| `workflows` | The workflows the target uses, in order                                                                                                                                                                                                             |
-| `agents`    | The agents the target syncs, each as an id, or as `{ id, traits }` to give it opt-in traits, `{ id, model }` to give it another model, or `{ id, traits, model }` for both, in this target only. Every agent a column hands off to has to be listed |
-| `vars`      | Values the texts reference as `{{vars.<name>}}`. The Multica connector reads `vars.owner` for `handoff: owner`                                                                                                                                      |
-| `squad`     | One squad of every agent the target lists: `name`, `leader` and an optional `instructions` file, which replaces `squad.md`. A target has `squad` or `squads`, not both                                                                              |
-| `squads`    | Squads by id, each with `name`, `leader`, `members` and an optional `instructions` file, which replaces `squads/<id>.md`. A member is an agent id, or `{ id, role }` to give it a role in this squad                                                |
-| `overrides` | Text that replaces or extends a step or a trait for this target only                                                                                                                                                                                |
+| Field       | What it holds                                                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | The target's slug, matching its folder name                                                                                                                                                                                                             |
+| `workspace` | The platform's workspace. The default is the target's `id`                                                                                                                                                                                              |
+| `connector` | The connector's id, like `multica`                                                                                                                                                                                                                      |
+| `template`  | The template for every agent that names none                                                                                                                                                                                                            |
+| `workflows` | The workflows the target uses, in order                                                                                                                                                                                                                 |
+| `agents`    | The agents the target syncs, each as an id, or as `{ id }` with any of `traits` to give it opt-in traits, `runtime` to name where it runs and `model` to give it another model, in this target only. Every agent a column hands off to has to be listed |
+| `vars`      | Values the texts reference as `{{vars.<name>}}`. The Multica connector reads `vars.owner` for `handoff: owner`                                                                                                                                          |
+| `squad`     | One squad of every agent the target lists: `name`, `leader` and an optional `instructions` file, which replaces `squad.md`. A target has `squad` or `squads`, not both                                                                                  |
+| `squads`    | Squads by id, each with `name`, `leader`, `members` and an optional `instructions` file, which replaces `squads/<id>.md`. A member is an agent id, or `{ id, role }` to give it a role in this squad                                                    |
+| `overrides` | Text that replaces or extends a step or a trait for this target only                                                                                                                                                                                    |
 
 An override's key is `workflows.<id>.steps.<column>`, `traits.<id>` or `traits.global.<id>`, and its value is `{ replace: <file> }` or `{ append: <file> }`, with a path from the target's folder that stays inside the setup. `append` adds the file's text after the original, with a blank line between them. Each override must change something that exists, so a typo in a key fails `validate` instead of doing nothing.
 
@@ -225,7 +227,9 @@ An override must be an `append`, or a `replace` that really changes behaviour. N
 
 A target's traits let it choose a behaviour without a copy of the agent, like how `qa` merges in one workspace. They come after the agent's own traits, in the same slots, with the same params and overrides, and the trait resolves in the target's folder first, then the setup's. `validate` reports their errors against `target.yaml`, like `agents[3].traits[0]: no trait merge-on-pass in targets/example/traits/ or traits/`, and refuses a trait the agent already has.
 
-A target's model lets one workspace run an agent on another model without a copy of the agent, like `planner` above. It takes the same `{ id, thinking }` as the agent's own `model`, both required, and replaces it for this target only: in the rendered agent, in `{{agent.model.id}}` and `{{agent.model.thinking}}`, and in what the connector syncs. Every other target keeps the agent's own model.
+A target's model lets one workspace run an agent on another model without a copy of the agent, like `planner` above. It takes the same `id` and `thinking` as the agent's own `model`, and replaces the whole of it for this target only: in the rendered agent, in `{{agent.model.id}}` and `{{agent.model.thinking}}`, and in what the connector syncs. So a target's model with no `thinking` gives the agent no thinking level there, even when its own file has one. Every other target keeps the agent's own model.
+
+A target's runtime names where an agent runs in this workspace, like `builder` above, with a model that runtime has. The connector decides what the name matches: Multica's takes a runtime's id, its name or its provider, and moves the agent there (see [Runtimes and thinking levels](packages/connector-multica/README.md#runtimes-and-thinking-levels)). An agent's own file takes no `runtime`, since a runtime belongs to one workspace. Its texts can reference the target's as `{{agent.runtime}}`.
 
 A target's squads let one workspace run several teams, like a product squad and a review squad that share the builder. An agent is in a squad when it leads it or `members` lists it, so an agent in no squad is in none. Its role there is the one its `{ id, role }` gives, then the agent's `squad.role`, then `member`.
 
