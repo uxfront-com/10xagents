@@ -1,5 +1,20 @@
 # @10xagents/connector-multica
 
+## 0.4.0
+
+### Minor Changes
+
+- 2ea2e7d: Add `runtime` to a target's entry for an agent, and make a model's `thinking` optional, so a setup can run an agent on another agent CLI, including one with no thinking level. `runtime` names where the agent runs in that target, alone or with `traits` and `model`, and `build` writes it with the agent's settings. The Multica connector's `plan` and `sync` match it against a runtime's id, name or provider, and move the agent there in the same update as its model. An agent already on a matching runtime stays there, the only runtime online is taken when several match, and no match, or several still, is a `!` line that holds the agent's model back. A `model` with no `thinking` sends no thinking level and clears the one the live agent has, since Multica refuses one on a runtime with no reasoning control. `RenderedAgent` gets an optional `runtime`, and `MulticaLive` gets `runtimes` and a `runtime_id` on each agent. A setup that names no runtime and gives every model a thinking level builds and syncs as before. **Breaking:** `RenderedAgent.model.thinking` is now optional, so a connector that reads it has to handle a model without one.
+- 0e541b1: Add `squads` to a target, so one target can describe several squads, each with its own `name`, `leader`, `members` and instructions from `squads/<id>.md`. A member is an agent id, or `{ id, role }` to give it a role in that squad, and an agent in no squad is in none. `build` writes `squads/<id>.md` for each squad, and the Multica connector's `plan` and `sync` match each squad by name and sync its instructions, members, roles and leader. `RenderedSetup` gets `squads`, with an `id` on each `RenderedSquad`, and `MulticaLive` gets `squads`. The single `squad` key keeps working and builds and syncs as before, and `RenderedSetup.squad` and `MulticaLive.squad` stay, deprecated, for connectors that read them.
+
+### Patch Changes
+
+- d8bde4a: Both packages now include the MIT licence text in a `LICENSE` file.
+- Updated dependencies [2ea2e7d]
+- Updated dependencies [d8bde4a]
+- Updated dependencies [0e541b1]
+  - 10xagents@0.8.0
+
 ## 0.3.0
 
 ### Minor Changes
