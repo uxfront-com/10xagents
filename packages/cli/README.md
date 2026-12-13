@@ -4,6 +4,8 @@ The `10xagents` CLI keeps a team of AI agents in one place you can review: a set
 
 It ships the bundled setup `starter`, a lead, a builder and a reviewer on one workflow, so `10xagents init` gives you a working team to start from. The [repository's README](https://github.com/uxfront-com/10xagents#readme) explains the model: setups, layering, templates, the connector contract and the metric catalogue.
 
+The docs are at [10xagents.dev](https://10xagents.dev/en/cli/introduction). To see the CLI in a full setup, read the [10xAgents guide](https://10xagents.dev/en/guide/introduction/overview), which builds your own AI software factory: a private Multica server, your computer as the runtime and a squad of ten agents. The guide is paid, and every chapter has a free preview.
+
 ## Install
 
 You'll need Node 24 or later. Install the CLI with the connector for your platform, since the CLI loads connector `<id>` from the package `@10xagents/connector-<id>`:

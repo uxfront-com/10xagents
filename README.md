@@ -4,6 +4,8 @@
 
 A setup holds the agents, the templates their prompts render from, the traits they share and the workflows that move work between them. The `10xagents` CLI checks a setup and renders every prompt, and a connector syncs it to a platform and measures how the team does there. [Multica](https://multica.ai) is the first connector, and a starter setup of three agents comes bundled to start from.
 
+The docs are at [10xagents.dev](https://10xagents.dev/en/cli/introduction). To see the CLI in a full setup, read the [10xAgents guide](https://10xagents.dev/en/guide/introduction/overview), which builds your own AI software factory: a private Multica server, your computer as the runtime and a squad of ten agents. The guide is paid, and every chapter has a free preview.
+
 | Package                                                      | What it is                                                                                                                |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | [`10xagents`](packages/cli)                                  | The CLI (bin `10xagents`), the schemas, the renderer, the built-in `default` template, the connector contract and `bench` |
