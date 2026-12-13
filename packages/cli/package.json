@@ -6,9 +6,10 @@
     "agents",
     "cli",
     "harness",
-    "prompts"
+    "prompts",
+    "software-factory"
   ],
-  "homepage": "https://github.com/uxfront-com/10xagents/tree/main/packages/cli#readme",
+  "homepage": "https://10xagents.dev/en/cli/introduction",
   "bugs": "https://github.com/uxfront-com/10xagents/issues",
   "license": "MIT",
   "repository": {
