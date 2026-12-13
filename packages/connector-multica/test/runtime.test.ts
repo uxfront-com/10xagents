@@ -167,21 +167,26 @@ describe("a target's runtime for an agent", () => {
     });
   });
 
-  it("leaves the agent on a runtime that matches by provider, name, given name or id", async () => {
-    for (const runtime of ["claude", "Claude (studio)", "Studio", "rt-claude"]) {
-      const multica = fake(onClaude(CODEX));
-      const { changes } = await syncWith(
-        render(withAgents(`[{ id: alpha, runtime: ${runtime} }, beta]`)),
-        multica.env,
-      );
-      expect(manualOf(summaries(changes)), runtime).toEqual([]);
-      expect(alphaLine(summaries(changes)), runtime).not.toContain("runtime:");
-      expect(updatesOf(multica).flat(), runtime).not.toContain("--runtime-id");
-    }
+  // One case per sync, so each stays well inside the test timeout on a loaded runner.
+  it.each([
+    ["provider", "claude"],
+    ["name", "Claude (studio)"],
+    ["given name", "Studio"],
+    ["id", "rt-claude"],
+  ])("leaves the agent on a runtime that matches by %s: %s", async (_, runtime) => {
+    const multica = fake(onClaude(CODEX));
+    const { changes } = await syncWith(
+      render(withAgents(`[{ id: alpha, runtime: ${runtime} }, beta]`)),
+      multica.env,
+    );
+    expect(manualOf(summaries(changes))).toEqual([]);
+    expect(alphaLine(summaries(changes))).not.toContain("runtime:");
+    expect(updatesOf(multica).flat()).not.toContain("--runtime-id");
   });
 
-  it("leaves the agent on its own runtime when another one matches too, online or not", async () => {
-    for (const status of ["online", "offline"]) {
+  it.each(["online", "offline"])(
+    "leaves the agent on its own runtime, %s, when another one matches too",
+    async (status) => {
       const own: Runtime = { ...LAPTOP, status };
       const state = onClaude(own, CODEX);
       for (const agent of state.agents) agent.runtime_id = own.id;
@@ -190,10 +195,10 @@ describe("a target's runtime for an agent", () => {
         render(withAgents("[{ id: alpha, runtime: codex }, beta]")),
         multica.env,
       );
-      expect(manualOf(summaries(changes)), status).toEqual([]);
-      expect(updatesOf(multica).flat(), status).not.toContain("--runtime-id");
-    }
-  });
+      expect(manualOf(summaries(changes))).toEqual([]);
+      expect(updatesOf(multica).flat()).not.toContain("--runtime-id");
+    },
+  );
 
   it("picks the one runtime that's online when several match", async () => {
     const multica = fake(onClaude(STALE, CODEX));
