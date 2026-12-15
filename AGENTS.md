@@ -24,6 +24,7 @@ pnpm test                        # Vitest, in each package that has tests
 pnpm check-types                 # tsc, in each package
 pnpm lint                        # oxlint, type-aware (pnpm lint:fix to fix what it can)
 pnpm format:check                # oxfmt (pnpm format to write the fixes)
+pnpm format:check && pnpm lint && pnpm check-types && pnpm test && pnpm build && pnpm exec 10xagents --help # the gate
 ```
 
 Everything needs Node 24 or later, and pnpm at the `packageManager` version in `package.json`. A change is done when it passes what CI runs: `pnpm format:check`, `pnpm lint`, `pnpm check-types`, `pnpm test`, `pnpm build` and `pnpm exec 10xagents --help`.
@@ -41,7 +42,7 @@ The code is TypeScript 7, strict, with `noUncheckedIndexedAccess` and `verbatimM
 
 - `.github/workflows/changesets.yml` is the only job that releases. On a merge to `main` with pending changesets, it opens the `chore: release packages` pull request, and only the owner merges it. That merge publishes to npm through a trusted publisher, with no token. Never add another publish or deploy job, and never edit a `version` field or a `CHANGELOG.md` by hand.
 - In workflows, pin every action to a full commit SHA, and keep `permissions` at `contents: read`. Only the release job gets more, and only what it needs.
-- The repository is private, but the packages and their READMEs are public on npm, and so is everything under `setups/`. Write setups public-safe: no names, private URLs, secrets or details of one workspace.
+- The repository is public, like its packages and their READMEs, and that means everything in it has to be public-safe, `setups/` included. Write setups public-safe: no names, private URLs, secrets or details of one workspace.
 - Paid setups live in their own private repositories and never land here. `the bundled setups` in `packages/cli/test/starter.test.ts` fails when `setups/` holds anything but `starter`.
 - Tests never read a real platform. A test that needs a Multica profile uses a fake one.
 
