@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "10xagents": "workspace:*",
+    "@10xagents/connector-loop": "workspace:*",
     "@10xagents/connector-multica": "workspace:*",
     "@changesets/cli": "^3.0.3",
     "@uxfront/oxfmt-config": "^0.1.0",

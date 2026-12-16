@@ -2,7 +2,7 @@
 
 10xagents lets you describe a team of AI agents once, in YAML and Markdown, and keep the platform they run on in line with it. Think of prompts edited by hand in a web app until nobody knows which copy is current, two workspaces whose instructions differ in one paragraph nobody remembers writing, or a change to a prompt you can't tell paid off.
 
-A setup holds the agents, the templates their prompts render from, the traits they share and the workflows that move work between them. The `10xagents` CLI checks a setup and renders every prompt, and a connector syncs it to a platform and measures how the team does there. [Multica](https://multica.ai) is the first connector, and a starter setup of three agents comes bundled to start from.
+A setup holds the agents, the templates their prompts render from, the traits they share and the workflows that move work between them. The `10xagents` CLI checks a setup and renders every prompt, and a connector syncs it to a platform and measures how the team does there. [Multica](https://multica.ai) and n8n Loop have connectors, and a starter setup of three agents comes bundled to start from.
 
 The docs are at [10xagents.dev](https://10xagents.dev/en/cli/introduction). To see the CLI in a full setup, read the [10xAgents guide](https://10xagents.dev/en/guide/introduction/overview), which builds your own AI software factory: a private Multica server, your computer as the runtime and a squad of ten agents. The guide is paid, and every chapter has a free preview.
 
@@ -10,6 +10,7 @@ The docs are at [10xagents.dev](https://10xagents.dev/en/cli/introduction). To s
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | [`10xagents`](packages/cli)                                  | The CLI (bin `10xagents`), the schemas, the renderer, the built-in `default` template, the connector contract and `bench` |
 | [`@10xagents/connector-multica`](packages/connector-multica) | The Multica connector: `plan`, `sync` and `bench` against a Multica workspace                                             |
+| [`@10xagents/connector-loop`](packages/connector-loop)       | The n8n Loop connector: `plan` and `sync` of each agent's name and prompt to an n8n Loop bot                              |
 | [`setups/starter`](setups/starter)                           | The starter, bundled inside `10xagents` as the setup named `starter`                                                      |
 
 ## Install
