@@ -1,0 +1,86 @@
+.changeset/connector-loop.md
+  s_74a6aa5f838bca::t_0fb00aac537be5 1-4
+  s_74a6aa5f838bca::t_ded16efe1d2a39 5
+AGENTS.md
+  s_74a6aa5f838bca::t_0fb00aac537be5 11,14,48,52,74
+README.md
+  s_74a6aa5f838bca::t_0fb00aac537be5 5,13
+packages/connector-loop/README.md
+  s_74a6aa5f838bca::t_0fb00aac537be5 62-75,81-87
+  s_74a6aa5f838bca::t_429254a1c6fe99 1-61,76-80,88-91
+packages/connector-loop/test/setup.ts
+  s_74a6aa5f838bca::t_aaabf901ef48bc 1-10,12-22
+  s_74a6aa5f838bca::t_122ae89aee29be 11
+packages/connector-loop/src/session.ts
+  s_74a6aa5f838bca::t_3dadd3cfffc12d 1-5,9-50,52-53,56,58-74,76-81
+  s_74a6aa5f838bca::t_3fb745da73c568 6-8,55,75
+  s_74a6aa5f838bca::t_fe0774b277ba18 51,54,57
+packages/connector-loop/src/pull.ts
+  s_74a6aa5f838bca::t_3fb745da73c568 7,29-33,37
+  s_74a6aa5f838bca::t_958a05d09c5d21 1-6,8-28,34-36,38-68
+packages/connector-loop/test/sync.test.ts
+  s_74a6aa5f838bca::t_fe0774b277ba18 8,20
+  s_74a6aa5f838bca::t_1222c0f7cebd01 2-7,9-13,21-25,35-38,40-48,53-56,67-69,71-100,109-110,120-126,137-142,154-166,171-173,184-194,198,205,215-222,224,227-234,246-264
+  s_74a6aa5f838bca::t_f8f5bd6ad2c062 26-34,39,49-52,57-66,70,101-108,111-119,127-136,167-170,174-183,195-197,206-214,235-245
+  s_74a6aa5f838bca::t_588ebb0e8bd0dc 1,199-204,223,225-226
+  s_74a6aa5f838bca::t_122ae89aee29be 14-19,143-153
+packages/connector-loop/package.json
+  s_74a6aa5f838bca::t_dc1bfd402357be 1-54
+packages/connector-loop/test/fake-loop.ts
+  s_74a6aa5f838bca::t_aaabf901ef48bc 1-34,38-49,60-63,66-68,72-78,82-93,97,99-102,105-129,132-142,146-148
+  s_74a6aa5f838bca::t_d941e67370b9c5 35-37
+  s_74a6aa5f838bca::t_f8f5bd6ad2c062 50-59,64-65,69-71,79-81
+  s_74a6aa5f838bca::t_95b1901f3447cd 94-96,98,103-104,130-131,143-145
+packages/connector-loop/src/client.ts
+  s_74a6aa5f838bca::t_3fb745da73c568 42-44
+  s_74a6aa5f838bca::t_af35acfdaf4461 1-41,45-70
+packages/connector-loop/test/helpers.ts
+  s_74a6aa5f838bca::t_1222c0f7cebd01 1-3,13-83,89-109
+  s_74a6aa5f838bca::t_f8f5bd6ad2c062 4-12,84-88
+packages/connector-loop/src/plan.ts
+  s_74a6aa5f838bca::t_5a6d714eb3a3f2 1-53,58,64-66,72-96,98-154
+  s_74a6aa5f838bca::t_f8f5bd6ad2c062 54-57,59-63,67-71
+  s_74a6aa5f838bca::t_588ebb0e8bd0dc 97
+packages/connector-loop/test/connector.test.ts
+  s_74a6aa5f838bca::t_f8f5bd6ad2c062 1,27-31,34-39,59-61,74-77,79,93-102,104,127-129,144-148,150-162,186-195,221-223
+  s_74a6aa5f838bca::t_fe0774b277ba18 7,11-19,82
+  s_74a6aa5f838bca::t_8184dd6ae87641 78
+  s_74a6aa5f838bca::t_f4c93090e12aab 2-6,8-10,20-26,32-33,40-58,62-73,80-81,83-92,103,105-126,130-143,149,163-185,196-220,224-225
+packages/connector-loop/src/index.ts
+  s_74a6aa5f838bca::t_ded16efe1d2a39 28,30
+  s_74a6aa5f838bca::t_f8f5bd6ad2c062 48-52
+  s_74a6aa5f838bca::t_7415b91b87fad6 1-27,29,31-47,53-109
+package.json
+  s_74a6aa5f838bca::t_2789b3fee9d99a 18
+packages/connector-loop/src/apply.ts
+  s_74a6aa5f838bca::t_fa103ed0319f52 60-68,81
+  s_74a6aa5f838bca::t_f8f5bd6ad2c062 37-39,52-56
+  s_74a6aa5f838bca::t_3fb745da73c568 8-9,35-36
+  s_74a6aa5f838bca::t_639271b54f56b3 1-7,10-34,40-51,57-59,69-80,82-87
+packages/connector-loop/vitest.config.ts
+  s_74a6aa5f838bca::t_dc1bfd402357be 1-9
+packages/connector-loop/src/row.ts
+  s_74a6aa5f838bca::t_3fb745da73c568 1-7
+packages/connector-loop/tsconfig.json
+  s_74a6aa5f838bca::t_eae18318be1f35 1-10
+packages/connector-loop/tsdown.config.ts
+  s_74a6aa5f838bca::t_eb2a0f0c33390e 1-11
+pnpm-lock.yaml
+  s_74a6aa5f838bca::t_9630109500dd48 14-16,73-94,939
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7c89e0b9321b75e7ec4333dc7d98c8c6833b348f",
+  "prompts": {},
+  "sessions": {
+    "s_74a6aa5f838bca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c641ec53-b2bf-464e-b6ef-e1d739b53101",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Alex Grozav <alex@grozav.com>"
+    }
+  }
+}
