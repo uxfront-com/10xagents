@@ -1,0 +1,23 @@
+packages/connector-loop/README.md
+  s_74a6aa5f838bca::t_f3ca7010e0506e 43-47,77
+packages/connector-loop/test/connector.test.ts
+  s_74a6aa5f838bca::t_aff77c70ee85f4 107-113,232-259
+packages/connector-loop/src/index.ts
+  s_74a6aa5f838bca::t_c135f58aa1ff8e 43-46,49-50,53-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "35ff7fbc35c5c054d2ac36dfaf965e03a38e4f5f",
+  "prompts": {},
+  "sessions": {
+    "s_74a6aa5f838bca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c641ec53-b2bf-464e-b6ef-e1d739b53101",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Alex Grozav <alex@grozav.com>"
+    }
+  }
+}
