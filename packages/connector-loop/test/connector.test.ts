@@ -104,6 +104,13 @@ describe("talking to Loop", () => {
     expect(run.out).toContain(`Applied; ${new URL(fake.url).host} now matches the setup.`);
   });
 
+  it("calls a server whose URL ends in a slash", async () => {
+    const fake = await startFakeLoop();
+    const run = await plan(starterSetup(), signedIn({ ...fake, url: `${fake.url}/` }));
+    expect(run.code).toBe(0);
+    expect(fake.calls.map((call) => call.name)).toEqual(["listBots"]);
+  });
+
   it("says to sign in again when Loop refuses the token", async () => {
     const fake = await startFakeLoop();
     const profile = signedIn({ ...fake, token: "expired" });
@@ -221,5 +228,33 @@ describe("validate", () => {
     expect(planned.err).toMatch(
       /agents\.lead: renders a prompt of \d+ characters, over Loop's 20000/,
     );
+  });
+
+  it("reports two agents with one name, before anything reaches Loop", async () => {
+    const fake = await startFakeLoop();
+    const dir = starterSetup();
+    const reviewer = join(dir, "agents", "reviewer.yaml");
+    writeFileSync(
+      reviewer,
+      readFileSync(reviewer, "utf8").replace(/^name: .*$/m, "name: ' Builder '"),
+    );
+
+    const run = await cli(dir, [
+      "sync",
+      "--dir",
+      ".",
+      "--target",
+      "loop",
+      "--profile",
+      signedIn(fake),
+      "--yes",
+    ]);
+
+    expect(run.code).toBe(1);
+    expect(run.err).toContain(
+      "agents.reviewer.name: is also agents.builder's name, and Loop matches bots by name: give each agent its own",
+    );
+    expect(fake.calls).toEqual([]);
+    expect(fake.bots).toEqual([]);
   });
 });

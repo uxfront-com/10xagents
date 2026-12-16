@@ -40,11 +40,11 @@ npx 10xagents sync
 
 Each command reads the data folder that `--profile` names, else `$LOOP_DATA_DIR`, else the desktop app's folder, where `loop` looks too:
 
-| System  | Data folder                              |
-| ------- | ---------------------------------------- |
-| macOS   | `~/Library/Application Support/n8n Loop` |
-| Windows | `%APPDATA%\n8n Loop`                     |
-| Linux   | `$XDG_DATA_HOME/n8n-loop`                |
+| System  | Data folder                                               |
+| ------- | --------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/n8n Loop`                  |
+| Windows | `%APPDATA%\n8n Loop`                                      |
+| Linux   | `$XDG_DATA_HOME/n8n-loop`, else `~/.local/share/n8n-loop` |
 
 The connector uses the app's own session once the app has synced it, else the one `loop login` saved. With neither, `plan` stops with `Not signed in to n8n Loop in <folder>: run loop login`.
 
@@ -74,7 +74,7 @@ A renamed agent gets a new bot, and the old one stays until you delete it in Loo
 | Workspace, or `--workspace` | not supported | An account has one set of bots, so every target syncs into the account you're signed in to |
 | `bench`                     | not supported | The connector reports no metrics                                                           |
 
-`validate` reports an agent whose name is empty or over 60 characters, or whose prompt is over 20,000, since Loop would refuse the bot.
+`validate` reports an agent whose name is empty or over 60 characters, or whose prompt is over 20,000, since Loop would refuse the bot. It also reports two agents of a target with the same name, since `sync` would make two bots that the connector can't tell apart.
 
 ## Capabilities
 

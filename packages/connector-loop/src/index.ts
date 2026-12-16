@@ -40,11 +40,24 @@ export interface LoopConnectorOptions {
 
 const isLive = (live: LiveState): live is LoopLive => live.connector === platform;
 
-/** What Loop would refuse in `rendered`: a bot name or job that's empty or too long. */
+/**
+ * What Loop would refuse in `rendered`, a bot name or job that's empty or too long, and two agents
+ * with one name, which would make two bots the connector can't tell apart.
+ */
 export const validate = (rendered: RenderedSetup): ConnectorIssue[] => {
   const issues: ConnectorIssue[] = [];
+  // The first agent with each name, since Loop bots are matched by name.
+  const named = new Map<string, string>();
   for (const agent of rendered.agents) {
     const name = agent.name.trim();
+    const first = named.get(name);
+    if (first === undefined) named.set(name, agent.id);
+    else if (name) {
+      issues.push({
+        field: `agents.${agent.id}.name`,
+        message: `is also agents.${first}'s name, and Loop matches bots by name: give each agent its own`,
+      });
+    }
     if (!name)
       issues.push({
         field: `agents.${agent.id}.name`,
