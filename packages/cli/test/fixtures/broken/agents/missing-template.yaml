@@ -4,6 +4,6 @@ description: A broken fixture.
 model: { id: test-model, thinking: low }
 concurrency: 1
 template: missing
-sections:
+slots:
   role: You do one thing.
   handback: The result.

@@ -5,7 +5,7 @@ import { relative } from "node:path";
 export interface Diagnostic {
   /** The absolute path of the file, or a label like `(built-in default template)`. */
   file: string;
-  /** The field, like `description`, `sections.role` or `body`. */
+  /** The field, like `description`, `slots.role` or `body`. */
   field: string;
   message: string;
 }

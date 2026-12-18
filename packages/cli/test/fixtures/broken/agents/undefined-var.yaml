@@ -3,6 +3,6 @@ name: Undefined-Var
 description: A broken fixture.
 model: { id: test-model, thinking: low }
 concurrency: 1
-sections:
+slots:
   role: "Ask {{vars.nobody}}."
   handback: The result.

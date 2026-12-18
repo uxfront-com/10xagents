@@ -3,9 +3,8 @@ name: Unknown-Param
 description: A broken fixture.
 model: { id: test-model, thinking: low }
 concurrency: 1
-traits:
-  - id: tone
-    params: { loudness: 3 }
-sections:
+slots:
   role: You do one thing.
+  how-you-work:
+    - { trait: tone, params: { loudness: 3 } }
   handback: The result.

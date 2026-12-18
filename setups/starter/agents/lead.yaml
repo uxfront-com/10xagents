@@ -7,7 +7,7 @@ model:
 concurrency: 1
 squad:
   role: Triages requests and writes the briefs. Never builds.
-sections:
+slots:
   role: |-
     You're the Lead. You decide what gets worked on, and you write a brief for each piece you take, so the Builder knows what done looks like before they start.
   how-you-work: |-
