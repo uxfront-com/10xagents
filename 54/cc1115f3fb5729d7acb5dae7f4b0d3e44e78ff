@@ -1,0 +1,24 @@
+packages/cli/CHANGELOG.md
+  h_4fdcc39c1d8242 3-26
+packages/cli/package.json
+  h_4fdcc39c1d8242 3
+packages/connector-loop/CHANGELOG.md
+  h_4fdcc39c1d8242 1-12
+packages/connector-loop/package.json
+  h_4fdcc39c1d8242 3
+packages/connector-multica/CHANGELOG.md
+  h_4fdcc39c1d8242 3-29
+packages/connector-multica/package.json
+  h_4fdcc39c1d8242 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "54cc1115f3fb5729d7acb5dae7f4b0d3e44e78ff",
+  "prompts": {},
+  "humans": {
+    "h_4fdcc39c1d8242": {
+      "author": "Alex Grozav <alex@grozav.com>"
+    }
+  }
+}
