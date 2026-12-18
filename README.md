@@ -129,7 +129,7 @@ slots:
 
 In a slot's list, a string is always text, even when it matches a trait's id, and `{ trait: <id>, params }` is always a reference to an opt-in trait. The list renders in its order, so a trait can come before the agent's own text. Any other item fails `validate` at its index, like `slots.how-you-work[1]: must be text, or { trait, params }`.
 
-`sections` and the agent-level `traits` field were removed in 10xagents 1.0.0, and `validate` reports either one as replaced by `slots`. To move an agent, put each `sections.<id>` text under `slots.<id>`, then add each trait as `{ trait: <id>, params }` to the list of the slot its `section:` names.
+10xagents 1.0.0 replaced an agent's sections and its own list of traits with `slots`, and `validate` names `slots` when it finds either old field. To move an agent, put each section's text under `slots.<id>`, then add each trait as `{ trait: <id>, params }` to the list of the slot its `section:` names.
 
 Leave `thinking` out of a `model` when the platform has no thinking level to set for the agent, like a Multica runtime with no reasoning control. The agent then gets none.
 
