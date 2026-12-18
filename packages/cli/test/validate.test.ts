@@ -41,7 +41,7 @@ const withPrefix = (prefix: string) => ({
     ) ?? null,
 });
 
-const okSections = ["sections:", "  role: You're Alpha.", "  handback: The result."];
+const okSections = ["slots:", "  role: You're Alpha.", "  handback: The result."];
 
 /** The base setup, with Alpha's description set to `text`. */
 const withDescription = (text: string) =>
@@ -84,15 +84,17 @@ describe("validate", () => {
   it("reports each broken fixture once, naming its file and field", () => {
     expect(validate(join(FIXTURES, "broken")).toSorted()).toEqual(
       [
-        "agents/empty-required.yaml: sections.handback: is empty, and template default requires it",
+        "agents/empty-required.yaml: slots.handback: is empty, and template default requires it",
         "agents/long-description.yaml: description: must be at most 255 characters (it has 256)",
         "agents/missing-template.yaml: template: no template missing in targets/broken/templates/, templates/ or the built-ins",
-        "agents/missing-trait.yaml: traits[0]: no trait nope in targets/broken/traits/ or traits/",
-        "agents/slot-missing.yaml: traits[0]: trait aside fills slot aside, which template default doesn't have",
-        "agents/undefined-var.yaml: sections.role: {{vars.nobody}} is not defined by target broken",
-        "agents/unknown-column.yaml: sections.role: {{workflows.flow.columns.nowhere}} names a column workflow flow doesn't have",
-        "agents/unknown-param.yaml: traits[0].params.loudness: trait tone has no param loudness",
-        "agents/unknown-workflow.yaml: sections.role: {{workflows.nowhere.entry}} names a workflow target broken doesn't use",
+        "agents/missing-trait.yaml: slots.how-you-work[0]: no trait nope in targets/broken/traits/ or traits/",
+        "agents/undefined-var.yaml: slots.role: {{vars.nobody}} is not defined by target broken",
+        "agents/unknown-column.yaml: slots.role: {{workflows.flow.columns.nowhere}} names a column workflow flow doesn't have",
+        "agents/unknown-param.yaml: slots.how-you-work[0].params.loudness: trait tone has no param loudness",
+        "agents/unknown-workflow.yaml: slots.role: {{workflows.nowhere.entry}} names a workflow target broken doesn't use",
+        "agents/removed-fields.yaml: sections: is replaced by slots in 10xagents 1.0.0: move each section's text to slots.<id>",
+        "agents/removed-fields.yaml: traits: is replaced by slots in 10xagents 1.0.0: list each trait as { id: <id> } in the slot it fills",
+        "targets/broken/target.yaml: agents[6].traits[0]: trait aside fills slot aside, which template default doesn't have",
         "targets/broken/target.yaml: squad.leader: ghost is not one of the target's agents",
         "workflows/flow/workflow.yaml: columns[1]: column review has no way out: it hands off to an agent, so it needs next",
         "workflows/flow/workflow.yaml: columns[3].key: done is a duplicate key (columns[2] has it too)",
@@ -102,35 +104,35 @@ describe("validate", () => {
 
   describe("traits, params and vars", () => {
     it("reports a missing trait", () => {
-      expect(errorsOf(withAgent(agent(["traits: [nope]", ...okSections])))).toEqual([
-        "agents/alpha.yaml: traits[0]: no trait nope in targets/t/traits/ or traits/",
+      expect(errorsOf(withAgent(agent([...okSections, "  boundaries: [{ id: nope }]"])))).toEqual([
+        "agents/alpha.yaml: slots.boundaries[0]: no trait nope in targets/t/traits/ or traits/",
       ]);
     });
 
     it("reports an unknown param", () => {
       const files = withAgent(
-        agent(["traits:", "  - { id: tone, params: { volume: 3 } }", ...okSections]),
+        agent([...okSections, "  boundaries: [{ id: tone, params: { volume: 3 } }]"]),
         { "traits/tone.md": "---\nsection: role\n---\nCalm.\n" },
       );
       expect(errorsOf(files)).toEqual([
-        "agents/alpha.yaml: traits[0].params.volume: trait tone has no param volume",
+        "agents/alpha.yaml: slots.boundaries[0].params.volume: trait tone has no param volume",
       ]);
     });
 
     it("reports a param of the wrong type, and a missing one", () => {
       const tone = "---\nsection: role\nparams: { voice: string, level: number }\n---\nCalm.\n";
       const files = withAgent(
-        agent(["traits:", "  - { id: tone, params: { voice: 3 } }", ...okSections]),
+        agent([...okSections, "  boundaries: [{ id: tone, params: { voice: 3 } }]"]),
         { "traits/tone.md": tone },
       );
       expect(errorsOf(files)).toEqual([
-        "agents/alpha.yaml: traits[0].params.voice: must be a string",
-        "agents/alpha.yaml: traits[0].params: trait tone needs param level",
+        "agents/alpha.yaml: slots.boundaries[0].params.voice: must be a string",
+        "agents/alpha.yaml: slots.boundaries[0].params: trait tone needs param level",
       ]);
     });
 
     it("reports a param used in a trait but never declared", () => {
-      const files = withAgent(agent(["traits: [tone]", ...okSections]), {
+      const files = withAgent(agent([...okSections, "  boundaries: [{ id: tone }]"]), {
         "traits/tone.md": "---\nsection: role\n---\nBe {{params.mood}}.\n",
       });
       expect(errorsOf(files)).toEqual([
@@ -164,7 +166,7 @@ describe("validate", () => {
           "workflows/flow/steps/todo.md": "{{agent.name}} {{params.x}} {{slot:role}} {{global}}\n",
         }),
       ).toEqual([
-        "workflows/flow/steps/todo.md: body: {{agent.name}} only works in an agent's sections, traits and template",
+        "workflows/flow/steps/todo.md: body: {{agent.name}} only works in an agent's slots, traits and template",
         "workflows/flow/steps/todo.md: body: {{params.x}} only works in an opt-in trait",
         "workflows/flow/steps/todo.md: body: {{slot:role}} only works in a template",
         "workflows/flow/steps/todo.md: body: {{global}} only works in a template",
@@ -176,16 +178,16 @@ describe("validate", () => {
         errorsOf(
           withAgent(
             agent([
-              "sections:",
+              "slots:",
               "  role: '{{env.HOME}} {{agent.skills}} {{agent.nope}}'",
               "  handback: Done.",
             ]),
           ),
         ),
       ).toEqual([
-        "agents/alpha.yaml: sections.role: {{env.HOME}} is not a known reference (vars, agent, params or workflows)",
-        "agents/alpha.yaml: sections.role: {{agent.skills}} is not a text field of the agent",
-        "agents/alpha.yaml: sections.role: {{agent.nope}} is not a text field of the agent",
+        "agents/alpha.yaml: slots.role: {{env.HOME}} is not a known reference (vars, agent, params or workflows)",
+        "agents/alpha.yaml: slots.role: {{agent.skills}} is not a text field of the agent",
+        "agents/alpha.yaml: slots.role: {{agent.nope}} is not a text field of the agent",
       ]);
     });
   });
@@ -209,16 +211,16 @@ describe("validate", () => {
         errorsOf(
           withAgent(
             agent([
-              "sections:",
+              "slots:",
               "  role: '{{workflows.other.entry}}'",
               "  handback: '{{workflows.flow.columns.nope}} {{workflows.flow.name}}'",
             ]),
           ),
         ),
       ).toEqual([
-        "agents/alpha.yaml: sections.role: {{workflows.other.entry}} names a workflow target t doesn't use",
-        "agents/alpha.yaml: sections.handback: {{workflows.flow.columns.nope}} names a column workflow flow doesn't have",
-        "agents/alpha.yaml: sections.handback: {{workflows.flow.name}} must be workflows.<id>.entry or workflows.<id>.columns.<key>",
+        "agents/alpha.yaml: slots.role: {{workflows.other.entry}} names a workflow target t doesn't use",
+        "agents/alpha.yaml: slots.handback: {{workflows.flow.columns.nope}} names a column workflow flow doesn't have",
+        "agents/alpha.yaml: slots.handback: {{workflows.flow.name}} must be workflows.<id>.entry or workflows.<id>.columns.<key>",
       ]);
     });
 
@@ -301,27 +303,25 @@ describe("validate", () => {
   });
 
   describe("templates and slots", () => {
-    it("reports a trait slot missing from the agent's template", () => {
-      const files = withAgent(agent(["traits: [aside]", ...okSections]), {
+    it("reports a target's trait whose slot the agent's template doesn't have", () => {
+      const files = withTargetAgents("[alpha, { id: beta, traits: [aside] }]", {
         "traits/aside.md": "---\nsection: aside\n---\nAn aside.\n",
       });
       expect(errorsOf(files)).toEqual([
-        "agents/alpha.yaml: traits[0]: trait aside fills slot aside, which template default doesn't have",
+        "targets/t/target.yaml: agents[1].traits[0]: trait aside fills slot aside, which template default doesn't have",
       ]);
     });
 
-    it("reports a section for a slot the template doesn't have", () => {
+    it("reports a slot the template doesn't have", () => {
       expect(errorsOf(withAgent(agent([...okSections, "  extra: More."])))).toEqual([
-        "agents/alpha.yaml: sections.extra: template default has no slot extra",
+        "agents/alpha.yaml: slots.extra: template default has no slot extra",
       ]);
     });
 
     it("reports an empty required slot", () => {
       expect(
-        errorsOf(withAgent(agent(["sections:", "  role: You're Alpha.", "  handback: '  '"]))),
-      ).toEqual([
-        "agents/alpha.yaml: sections.handback: is empty, and template default requires it",
-      ]);
+        errorsOf(withAgent(agent(["slots:", "  role: You're Alpha.", "  handback: '  '"]))),
+      ).toEqual(["agents/alpha.yaml: slots.handback: is empty, and template default requires it"]);
     });
 
     it("reports template: missing, on the agent or on the target", () => {
@@ -377,8 +377,8 @@ describe("validate", () => {
 
     it("reports a trait the agent already has, or that the entry sets twice", () => {
       const beta = baseSetup()["agents/beta.yaml"]?.replace(
-        "concurrency: 1",
-        "concurrency: 1\ntraits: [tone]",
+        "slots:",
+        "slots:\n  how-you-work: [{ id: tone }]",
       );
       expect(
         errorsOf(
@@ -519,7 +519,7 @@ describe("validate", () => {
         errorsOf({
           ...baseSetup(),
           "agents/beta.yaml":
-            "id: gamma\nname: G\ndescription: d\nmodel: { id: m, thinking: t }\nconcurrency: 1\nsections: { role: r, handback: h }\n",
+            "id: gamma\nname: G\ndescription: d\nmodel: { id: m, thinking: t }\nconcurrency: 1\nslots: { role: r, handback: h }\n",
           "agents/delta.yaml": "id: [delta\n",
         }).map((line) => line.replace(/(\(yaml\): [^:]*).*/, "$1")),
       ).toEqual([
@@ -692,5 +692,94 @@ describe("validate", () => {
         errorsOf(withSquads(["  one: { name: One, leader: alpha, instructions: one.md }"])),
       ).toEqual(["targets/t/target.yaml: squads.one.instructions: one.md doesn't exist"]);
     });
+  });
+});
+
+describe("slot fragments", () => {
+  const tone = { "traits/tone.md": "---\nsection: role\nparams: { voice: string }\n---\nCalm.\n" };
+
+  it("reports an unknown trait, a missing param and an unknown param at the fragment", () => {
+    const files = withAgent(
+      agent([
+        ...okSections,
+        "  boundaries:",
+        "    - { id: nope }",
+        "    - { id: tone }",
+        "    - { id: tone, params: { voice: plain, extra: 1 } }",
+      ]),
+      tone,
+    );
+    expect(errorsOf(files)).toEqual([
+      "agents/alpha.yaml: slots.boundaries[0]: no trait nope in targets/t/traits/ or traits/",
+      "agents/alpha.yaml: slots.boundaries[1].params: trait tone needs param voice",
+      "agents/alpha.yaml: slots.boundaries[2].params.extra: trait tone has no param extra",
+    ]);
+  });
+
+  it("reports a fragment that is neither text nor { id, params }, at its index", () => {
+    const files = withAgent(
+      agent([
+        ...okSections,
+        "  boundaries:",
+        "    - Text.",
+        "    - { name: tone }",
+        "    - 3",
+        "    - { id: tone, extra: 1 }",
+      ]),
+      tone,
+    );
+    expect(errorsOf(files)).toEqual([
+      "agents/alpha.yaml: slots.boundaries[1]: must be text, or { id, params }",
+      "agents/alpha.yaml: slots.boundaries[2]: must be text, or { id, params }",
+      "agents/alpha.yaml: slots.boundaries[3]: must be text, or { id, params }",
+    ]);
+  });
+
+  it("reports slots that aren't a mapping", () => {
+    expect(errorsOf(withAgent(agent(["slots: Text."])))).toEqual([
+      "agents/alpha.yaml: slots: must be slots by id, like { role: <text> }",
+    ]);
+  });
+
+  it("reports a slot that is neither text nor a list", () => {
+    expect(errorsOf(withAgent(agent([...okSections, "  boundaries: { id: tone }"])))).toEqual([
+      "agents/alpha.yaml: slots.boundaries: must be text, or a list of text and { id, params }",
+    ]);
+  });
+
+  it("reports a slot the template doesn't have", () => {
+    expect(errorsOf(withAgent(agent([...okSections, "  nope: [Text.]"])))).toEqual([
+      "agents/alpha.yaml: slots.nope: template default has no slot nope",
+    ]);
+  });
+
+  it("reports interpolation errors at the fragment", () => {
+    expect(
+      errorsOf(withAgent(agent([...okSections, "  boundaries: [Ok., '{{vars.nobody}}']"]))),
+    ).toEqual([
+      "agents/alpha.yaml: slots.boundaries[1]: {{vars.nobody}} is not defined by target t",
+    ]);
+  });
+
+  it("takes a trait in a slot as { id, params }", () => {
+    const files = withAgent(
+      agent([...okSections, "  boundaries: [{ id: tone, params: { voice: plain } }]"]),
+      tone,
+    );
+    expect(run(writeSetup(files)).errors).toEqual([]);
+  });
+
+  it("still takes a target's trait as a bare id or as { id, params }", () => {
+    for (const traits of ["[tone]", "[{ id: tone }]", "[{ id: tone, params: {} }]"]) {
+      const files = withTargetAgents(`[alpha, { id: beta, traits: ${traits} }]`, calmTone);
+      expect(run(writeSetup(files)).errors).toEqual([]);
+    }
+  });
+
+  it("reports a target's bad trait at its own field", () => {
+    const files = withTargetAgents("[alpha, { id: beta, traits: [{ name: tone }] }]", calmTone);
+    expect(errorsOf(files)).toEqual([
+      "targets/t/target.yaml: agents[1].traits[0]: must be a trait id, or { id, params }",
+    ]);
   });
 });

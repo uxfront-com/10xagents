@@ -1,0 +1,9 @@
+id: removed-fields
+name: Removed-Fields
+description: A broken fixture, with the fields 10xagents 1.0.0 removed.
+model: { id: test-model, thinking: low }
+concurrency: 1
+sections:
+  role: You do one thing.
+  handback: The result.
+traits: [tone]

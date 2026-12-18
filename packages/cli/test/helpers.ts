@@ -48,7 +48,7 @@ const agentYaml = (id: string, name: string, extra = ""): string =>
     "model: { id: test-model, thinking: low }",
     "concurrency: 1",
     extra,
-    "sections:",
+    "slots:",
     `  role: You're the ${name}.`,
     "  handback: The result.",
     "",

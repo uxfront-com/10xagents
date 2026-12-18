@@ -85,6 +85,7 @@ export type {
   Column,
   Override,
   Scalar,
+  SlotFragment,
   Target,
   TargetAgent,
   TraitRef,

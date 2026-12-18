@@ -3,6 +3,6 @@ name: Lead
 description: A broken fixture.
 model: { id: test-model, thinking: low }
 concurrency: 1
-sections:
+slots:
   role: You do one thing.
   handback: The result.

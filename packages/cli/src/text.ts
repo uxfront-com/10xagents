@@ -78,7 +78,7 @@ const resolve = (expression: string, scope: Scope): string | { error: string } =
         : String(value);
     }
     case "agent": {
-      if (!scope.agent) return { error: "only works in an agent's sections, traits and template" };
+      if (!scope.agent) return { error: "only works in an agent's slots, traits and template" };
       let value: unknown = scope.agent;
       for (const key of path) {
         value =

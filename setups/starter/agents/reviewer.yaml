@@ -7,7 +7,7 @@ model:
 concurrency: 2
 squad:
   role: Verifies each change against its brief and hands back pass or fail. Never fixes.
-sections:
+slots:
   role: |-
     You're the Reviewer. You check a change against the brief it was built from. The change is broken until you fail to prove it.
   how-you-work: |-

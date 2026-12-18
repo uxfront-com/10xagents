@@ -114,14 +114,14 @@ describe("render", () => {
   it("looks traits up in the target's folder first", () => {
     const rendered = renderOk({
       ...baseSetup(),
-      "agents/alpha.yaml": ALPHA.replace("concurrency: 1", "concurrency: 1\ntraits: [care]"),
+      "agents/alpha.yaml": ALPHA.replace("slots:", "slots:\n  boundaries: [{ id: care }]"),
       "traits/care.md": "---\nsection: boundaries\n---\nShared care.\n",
       "targets/t/traits/care.md": "---\nsection: boundaries\n---\nTarget care.\n",
     });
     expect(promptOf(rendered, "alpha")).toContain("## Boundaries\n\nTarget care.");
   });
 
-  it("fills a slot with the agent's sections, then its traits in order, with params", () => {
+  it("fills a slot with the agent's fragments in order, with params", () => {
     const rendered = renderOk({
       ...baseSetup(),
       "agents/alpha.yaml": [
@@ -130,14 +130,14 @@ describe("render", () => {
         "description: d",
         "model: { id: m, thinking: low }",
         "concurrency: 1",
-        "sections:",
+        "slots:",
         "  role: R.",
-        "  how-you-work: |",
-        "    Own text.",
+        "  how-you-work:",
+        "    - |",
+        "      Own text.",
+        "    - { id: second }",
+        "    - { id: first, params: { tone: dry, count: 2, loud: false } }",
         "  handback: H.",
-        "traits:",
-        "  - second",
-        "  - { id: first, params: { tone: dry, count: 2, loud: false } }",
         "",
       ].join("\n"),
       "traits/first.md":
@@ -152,7 +152,10 @@ describe("render", () => {
   it("adds a target's traits to that agent only, after its own", () => {
     const rendered = renderOk({
       ...baseSetup(),
-      "agents/beta.yaml": BETA.replace("concurrency: 1", "concurrency: 1\ntraits: [first]"),
+      "agents/beta.yaml": BETA.replace(
+        "  role: You're the Beta.",
+        "  role: [You're the Beta., { id: first }]",
+      ),
       "traits/first.md": "---\nsection: role\n---\nFirst.\n",
       "traits/tone.md":
         "---\nsection: role\nparams: { greeting: { type: string, default: Hi } }\n---\n{{params.greeting}} there.\n",
@@ -237,7 +240,7 @@ describe("render", () => {
         }),
       ).errors,
     ).toEqual([
-      "agents/beta.yaml: sections.handback: {{agent.model.thinking}} is not a text field of the agent",
+      "agents/beta.yaml: slots.handback: {{agent.model.thinking}} is not a text field of the agent",
     ]);
   });
 
@@ -295,7 +298,6 @@ describe("render", () => {
         "traits/global/01-a.md": "Global.\n\n\n",
         "workflows/flow/steps/todo.md": "Start.\r\n\r\n",
         "squad.md": "Squad.\n\n",
-        ...target(["squad: { name: S, leader: alpha }"]),
       },
       { sharedContext: true },
     );
@@ -446,7 +448,7 @@ describe("render", () => {
   it("appends to a step and to an opt-in trait with one blank line, and replaces a step", () => {
     const rendered = renderOk({
       ...baseSetup(),
-      "agents/alpha.yaml": ALPHA.replace("concurrency: 1", "concurrency: 1\ntraits: [care]"),
+      "agents/alpha.yaml": ALPHA.replace("slots:", "slots:\n  boundaries: [{ id: care }]"),
       "traits/care.md": "---\nsection: boundaries\n---\nCare.\n",
       ...target([
         "overrides:",
@@ -596,5 +598,78 @@ describe("skills", () => {
 
   it("is empty when the setup has none", () => {
     expect(renderOk(baseSetup()).skills).toEqual([]);
+  });
+});
+
+/** Alpha, with `lines` under its `slots`, and the role and handback it needs. */
+const alphaWith = (lines: string[]) => ALPHA.replace("slots:", ["slots:", ...lines].join("\n"));
+
+describe("slot fragments", () => {
+  const care = { "traits/care.md": "---\nsection: boundaries\n---\nCare.\n" };
+
+  it("renders a trait listed before inline text first", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      ...care,
+      "agents/alpha.yaml": alphaWith(["  boundaries:", "    - { id: care }", "    - After."]),
+    });
+    expect(promptOf(rendered, "alpha")).toContain("## Boundaries\n\nCare.\n\nAfter.\n\n## What");
+  });
+
+  it("renders a string equal to a trait id as text", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      ...care,
+      "agents/alpha.yaml": alphaWith(["  boundaries: [care]"]),
+    });
+    expect(promptOf(rendered, "alpha")).toContain("## Boundaries\n\ncare\n\n## What");
+    expect(promptOf(rendered, "alpha")).not.toContain("Care.");
+  });
+
+  it("puts a trait in the slot it's listed in, whatever its section", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      ...care,
+      "agents/alpha.yaml": alphaWith(["  how-you-work: [{ id: care }]"]),
+    });
+    expect(promptOf(rendered, "alpha")).toContain("## How you work\n\nCare.\n\n## What");
+    expect(promptOf(rendered, "alpha")).not.toContain("## Boundaries");
+  });
+
+  it("adds a target's traits to their section after every fragment of the agent", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      ...care,
+      "traits/last.md": "---\nsection: boundaries\n---\nLast.\n",
+      "agents/alpha.yaml": alphaWith(["  boundaries:", "    - First.", "    - { id: care }"]),
+      "targets/t/target.yaml": [
+        "id: t",
+        "connector: fake",
+        "workflows: [flow]",
+        "agents: [{ id: alpha, traits: [last] }, beta]",
+        "",
+      ].join("\n"),
+    });
+    expect(promptOf(rendered, "alpha")).toContain(
+      "## Boundaries\n\nFirst.\n\nCare.\n\nLast.\n\n## What",
+    );
+  });
+
+  it("gives a trait inside a list its params, defaults, override and agent fields", () => {
+    const rendered = renderOk({
+      ...baseSetup(),
+      "traits/tone.md":
+        "---\nsection: role\nparams: { voice: string, depth: { type: string, default: the code } }\n---\nWrite {{params.voice}}, against {{params.depth}}.\n",
+      "agents/alpha.yaml": alphaWith([
+        "  how-you-work:",
+        "    - Before, by {{agent.name}}.",
+        "    - { id: tone, params: { voice: plain } }",
+      ]),
+      ...target(["overrides:", "  traits.tone: { append: more.md }"]),
+      "targets/t/more.md": "More, for {{agent.name}}.\n",
+    });
+    expect(promptOf(rendered, "alpha")).toContain(
+      "## How you work\n\nBefore, by Alpha.\n\nWrite plain, against the code.\n\nMore, for Alpha.\n\n## What",
+    );
   });
 });

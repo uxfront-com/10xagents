@@ -5,12 +5,11 @@ model: { id: test-model, thinking: high }
 concurrency: 2
 skills: [workspace, planning]
 squad: { role: Plans the work. }
-sections:
+slots:
   role: |
     You're the {{agent.name}}. You plan work for {{vars.owner}}.
+  how-you-work:
+    - { id: plan-from-code }
+    - { id: tone, params: { voice: plain } }
   handback: |
     A plan. Move the issue to {{workflows.request.columns.plan_review}}.
-traits:
-  - plan-from-code
-  - id: tone
-    params: { voice: plain }

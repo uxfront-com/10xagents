@@ -5,7 +5,7 @@ model: { id: test-model, thinking: medium }
 concurrency: 1
 skills: [workspace]
 squad: { role: Leads the squad and routes each request. }
-sections:
+slots:
   role: |
     You're the {{agent.name}}. You route requests for {{vars.owner}}.
   handback: |

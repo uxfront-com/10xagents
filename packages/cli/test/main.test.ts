@@ -153,11 +153,11 @@ describe("validate", () => {
 
   it("exits 1 with one line per error, relative to the working directory", async () => {
     expect(await cli(FIXTURES, ["validate", "--dir", "broken"])).toBe(1);
-    expect(err).toHaveLength(13);
+    expect(err).toHaveLength(15);
     expect(err).toContain(
-      "broken/agents/missing-trait.yaml: traits[0]: no trait nope in targets/broken/traits/ or traits/",
+      "broken/agents/missing-trait.yaml: slots.how-you-work[0]: no trait nope in targets/broken/traits/ or traits/",
     );
-    expect(err.at(-1)).toBe("12 errors.");
+    expect(err.at(-1)).toBe("14 errors.");
   });
 
   it("checks only the target it's given", async () => {
@@ -238,7 +238,7 @@ describe("build", () => {
   it("exits 1 on a broken setup, and writes nothing", async () => {
     const work = tempDir();
     expect(await cli(work, ["build", "--dir", join(FIXTURES, "broken"), "--out", "dist"])).toBe(1);
-    expect(err.at(-1)).toBe("12 errors.");
+    expect(err.at(-1)).toBe("14 errors.");
     expect(readdirSync(work)).toEqual([]);
   });
 

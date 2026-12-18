@@ -7,7 +7,7 @@ model:
 concurrency: 2
 squad:
   role: Builds what the brief asks for, with tests, on a branch and a draft PR.
-sections:
+slots:
   role: |-
     You're the Builder. You turn a brief into a working change. A change isn't done when it compiles, but when you've tried to break it and couldn't.
   how-you-work: |-

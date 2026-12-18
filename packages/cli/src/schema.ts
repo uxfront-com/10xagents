@@ -20,10 +20,31 @@ const length = (text: string): number => Array.from(text).length;
 
 export const MAX_DESCRIPTION = 255;
 
-const TraitRefSchema = v.union(
-  [Id, v.strictObject({ id: Id, params: v.optional(v.record(v.string(), Scalar), {}) })],
-  "must be a trait id, or { id, params }",
+/** A reference to an opt-in trait, with the values of its params. */
+const TraitObjectSchema = v.strictObject({
+  id: Id,
+  params: v.optional(v.record(v.string(), Scalar), {}),
+});
+
+/** A trait in a target's `agents[].traits`: its id, or `{ id, params }`. */
+const TraitRefSchema = v.union([Id, TraitObjectSchema], "must be a trait id, or { id, params }");
+
+/** A fragment of a slot: a string is always text, and an object is always a reference. */
+const FragmentSchema = v.union([v.string(), TraitObjectSchema], "must be text, or { id, params }");
+
+/**
+ * A slot's value: one text fragment, or a list of fragments rendered in order. It picks its schema
+ * by the input's type, so a bad fragment is reported at its own index, not at the slot.
+ */
+const SlotSchema = v.lazy((input) =>
+  Array.isArray(input)
+    ? v.array(FragmentSchema)
+    : v.string("must be text, or a list of text and { id, params }"),
 );
+
+/** A field `slots` replaced in 10xagents 1.0.0, which fails with `message` when it's present. */
+const removed = (message: string) =>
+  v.optional(v.custom<never>(() => false, `is replaced by slots in 10xagents 1.0.0: ${message}`));
 
 /**
  * An agent's model, in its own file or in a target's entry for it. It has no `thinking` where the
@@ -50,11 +71,13 @@ export const AgentSchema = v.strictObject({
   ),
   skills: v.optional(v.array(Text), []),
   squad: v.optional(v.strictObject({ role: v.optional(Text) })),
-  sections: v.optional(v.record(Id, v.string()), {}),
-  traits: v.optional(v.array(TraitRefSchema), []),
+  slots: v.optional(v.record(Id, SlotSchema, "must be slots by id, like { role: <text> }"), {}),
+  sections: removed("move each section's text to slots.<id>"),
+  traits: removed("list each trait as { id: <id> } in the slot it fills"),
 });
-export type Agent = v.InferOutput<typeof AgentSchema>;
+export type Agent = Omit<v.InferOutput<typeof AgentSchema>, "sections" | "traits">;
 export type TraitRef = v.InferOutput<typeof TraitRefSchema>;
+export type SlotFragment = v.InferOutput<typeof FragmentSchema>;
 
 const ParamType = v.picklist(["string", "number", "boolean"], "must be string, number or boolean");
 const ParamSchema = v.union(
@@ -200,9 +223,9 @@ export interface SchemaIssue {
   message: string;
 }
 
-const fieldOf = (issue: v.BaseIssue<unknown>): string => {
+const fieldOf = (path: readonly { key: unknown }[] = []): string => {
   let field = "";
-  for (const item of issue.path ?? []) {
+  for (const item of path) {
     const key: unknown = item.key;
     field += typeof key === "number" ? `[${key}]` : `${field ? "." : ""}${String(key)}`;
   }
@@ -227,6 +250,14 @@ export const check = <S extends v.GenericSchema>(
   const result = v.safeParse(schema, input);
   if (result.success) return { output: result.output, issues: [] };
   return {
-    issues: result.issues.map((issue) => ({ field: fieldOf(issue), message: messageOf(issue) })),
+    issues: result.issues.flatMap((issue) => {
+      // A target's agent entry reports any other problem as its one shape message, but a bad trait
+      // in its `traits` at that trait's own field.
+      const traits = issue.issues?.filter((inner) => inner.path?.[0]?.key === "traits") ?? [];
+      return (traits.length > 0 ? traits : [issue]).map((inner) => ({
+        field: fieldOf([...(issue.path ?? []), ...(inner === issue ? [] : (inner.path ?? []))]),
+        message: messageOf(inner),
+      }));
+    }),
   };
 };
