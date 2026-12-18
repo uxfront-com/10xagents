@@ -39,9 +39,9 @@ const baseFiles = (): Files => ({
     "description: An agent for tests.",
     "model: { id: test-model, thinking: low }",
     "concurrency: 1",
-    "traits: [tone]",
-    "sections:",
+    "slots:",
     "  role: You're the Alpha.",
+    "  how-you-work: [{ id: tone }]",
     "  handback: The result.",
     "",
   ].join("\n"),
@@ -678,10 +678,13 @@ describe("a remote --dir", () => {
   });
 
   it("names a fetched file by its source and commit, not its place in the cache", async () => {
-    const github = acme({ ...baseFiles(), "traits/tone.md": "---\nsection: nope\n---\nX.\n" });
+    const github = acme({
+      ...baseFiles(),
+      "traits/tone.md": "---\nsection: how-you-work\nparams: { voice: string }\n---\nX.\n",
+    });
     expect(await cli(tempDir(), ["validate", "--dir", BASE], sourceOptions(github))).toBe(1);
     expect(output.err).toContain(
-      `github:acme/agents/setups/base#${sha("a")}/agents/alpha.yaml: traits[0]: trait tone fills slot nope, which template default doesn't have`,
+      `github:acme/agents/setups/base#${sha("a")}/agents/alpha.yaml: slots.how-you-work[0].params: trait tone needs param voice`,
     );
   });
 

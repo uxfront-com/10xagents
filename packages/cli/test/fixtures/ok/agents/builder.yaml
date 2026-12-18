@@ -3,7 +3,7 @@ name: Builder
 description: Builds what the plan says.
 model: { id: test-model, thinking: high }
 concurrency: 3
-sections:
+slots:
   role: You build what the plan says.
   boundaries: |
     - Touch only what the plan names.

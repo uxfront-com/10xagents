@@ -337,15 +337,11 @@ export const renderTarget = (
     const content = new Map<string, string[]>();
     const fill = (slot: string, text: string) =>
       content.set(slot, [...(content.get(slot) ?? []), text]);
-    for (const [slot, text] of Object.entries(agent.sections)) {
-      if (!template.slots.has(slot)) {
-        diagnostics.add(file, `sections.${slot}`, `template ${template.id} has no slot ${slot}`);
-        continue;
-      }
-      fill(slot, interpolate(text, agentScope, report(file, `sections.${slot}`)));
-    }
-    /** Adds one trait's text to its slot, reporting errors at `field` of `at`. */
-    const addTrait = (ref: TraitRef, at: string, field: string) => {
+    /**
+     * Adds one trait's text to `slot`, or to the slot its `section:` names, reporting errors at
+     * `field` of `at`.
+     */
+    const addTrait = (ref: TraitRef, at: string, field: string, slot?: string) => {
       const id = traitId(ref);
       const given = typeof ref === "string" ? {} : ref.params;
       const trait = findTrait(id);
@@ -355,7 +351,7 @@ export const renderTarget = (
         }
         return;
       }
-      if (!template.slots.has(trait.section)) {
+      if (slot === undefined && !template.slots.has(trait.section)) {
         diagnostics.add(
           at,
           field,
@@ -385,11 +381,33 @@ export const renderTarget = (
         field: "body",
         text: trait.body,
       });
-      fill(trait.section, renderPieces(pieces, { ...agentScope, params: { trait: id, values } }));
+      fill(
+        slot ?? trait.section,
+        renderPieces(pieces, { ...agentScope, params: { trait: id, values } }),
+      );
     };
-    agent.traits.forEach((ref, index) => addTrait(ref, file, `traits[${index}]`));
-    // The target's traits come after the agent's own, through the same path.
-    const has = new Set(agent.traits.map(traitId));
+    // The agent's fragments, each slot's in list order: text as it is, and a trait where it's listed.
+    const has = new Set<string>();
+    for (const [slot, value] of Object.entries(agent.slots)) {
+      if (!template.slots.has(slot)) {
+        diagnostics.add(file, `slots.${slot}`, `template ${template.id} has no slot ${slot}`);
+        continue;
+      }
+      if (typeof value === "string") {
+        fill(slot, interpolate(value, agentScope, report(file, `slots.${slot}`)));
+        continue;
+      }
+      value.forEach((fragment, index) => {
+        const field = `slots.${slot}[${index}]`;
+        if (typeof fragment === "string") {
+          fill(slot, interpolate(fragment, agentScope, report(file, field)));
+        } else {
+          has.add(fragment.id);
+          addTrait(fragment, file, field, slot);
+        }
+      });
+    }
+    // The target's traits come after the agent's fragments, each in its `section:` slot.
     const added = targetTraits.get(agent.id);
     added?.traits.forEach((ref, index) => {
       const field = `agents[${added.index}].traits[${index}]`;
@@ -406,11 +424,7 @@ export const renderTarget = (
     for (const [slot, def] of template.slots) {
       const text = joinBlocks(content.get(slot) ?? []);
       if (def.required && !text) {
-        diagnostics.add(
-          file,
-          `sections.${slot}`,
-          `is empty, and template ${template.id} requires it`,
-        );
+        diagnostics.add(file, `slots.${slot}`, `is empty, and template ${template.id} requires it`);
       }
       slotText.set(slot, text && def.heading ? `## ${def.heading}\n\n${text}` : text);
     }

@@ -8,8 +8,9 @@ agents:
   - undefined-var
   - unknown-workflow
   - unknown-column
-  - slot-missing
+  - { id: slot-missing, traits: [aside] }
   - empty-required
   - missing-template
   - long-description
+  - removed-fields
 squad: { name: Broken, leader: ghost }

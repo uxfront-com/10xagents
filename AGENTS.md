@@ -71,6 +71,6 @@ Write `.changeset/<branch-slug>.md` with one line per changed package, then one 
 Add `10xagents validate`, which checks every agent, template and workflow of a setup and prints each error with its file and line.
 ```
 
-A change under `setups/` is a change to `10xagents`, since the package bundles the setups. Every package is still 0.x, so a new feature or a breaking change is a `minor`, and a fix is a `patch`. A breaking change ends its summary with a `**Breaking:**` sentence that says what to change. A `major` is the owner's call.
+A change under `setups/` is a change to `10xagents`, since the package bundles the setups. `10xagents` is 1.x, so a breaking change to it is a `major`, which is the owner's call, a new feature a `minor` and a fix a `patch`. The connectors are still 0.x, so a new feature or a breaking change to one is a `minor`, and a fix is a `patch`. A breaking change ends its summary with a `**Breaking:**` sentence that says what to change.
 
 Changesets and commits never mention ticket keys, customer names, private URLs or internal notes.

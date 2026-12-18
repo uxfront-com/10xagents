@@ -3,7 +3,8 @@ name: Missing-Trait
 description: A broken fixture.
 model: { id: test-model, thinking: low }
 concurrency: 1
-traits: [nope]
-sections:
+slots:
   role: You do one thing.
+  how-you-work:
+    - { id: nope }
   handback: The result.

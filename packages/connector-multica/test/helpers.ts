@@ -55,7 +55,7 @@ const agentYaml = (id: string, name: string, skills: string, role?: string): str
     "concurrency: 2",
     `skills: [${skills}]`,
     ...(role ? [`squad: { role: ${role} }`] : []),
-    "sections:",
+    "slots:",
     `  role: You're the ${name}.`,
     "  handback: The result.",
     "",
