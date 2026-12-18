@@ -9,7 +9,7 @@ slots:
   role: |
     You're the {{agent.name}}. You plan work for {{vars.owner}}.
   how-you-work:
-    - { trait: plan-from-code }
-    - { trait: tone, params: { voice: plain } }
+    - { id: plan-from-code }
+    - { id: tone, params: { voice: plain } }
   handback: |
     A plan. Move the issue to {{workflows.request.columns.plan_review}}.

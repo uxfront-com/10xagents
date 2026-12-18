@@ -21,13 +21,16 @@ const length = (text: string): number => Array.from(text).length;
 export const MAX_DESCRIPTION = 255;
 
 /** A reference to an opt-in trait, with the values of its params. */
-const TraitRefSchema = v.strictObject({
-  trait: Id,
+const TraitObjectSchema = v.strictObject({
+  id: Id,
   params: v.optional(v.record(v.string(), Scalar), {}),
 });
 
+/** A trait in a target's `agents[].traits`: its id, or `{ id, params }`. */
+const TraitRefSchema = v.union([Id, TraitObjectSchema], "must be a trait id, or { id, params }");
+
 /** A fragment of a slot: a string is always text, and an object is always a reference. */
-const FragmentSchema = v.union([v.string(), TraitRefSchema], "must be text, or { trait, params }");
+const FragmentSchema = v.union([v.string(), TraitObjectSchema], "must be text, or { id, params }");
 
 /**
  * A slot's value: one text fragment, or a list of fragments rendered in order. It picks its schema
@@ -36,7 +39,7 @@ const FragmentSchema = v.union([v.string(), TraitRefSchema], "must be text, or {
 const SlotSchema = v.lazy((input) =>
   Array.isArray(input)
     ? v.array(FragmentSchema)
-    : v.string("must be text, or a list of text and { trait, params }"),
+    : v.string("must be text, or a list of text and { id, params }"),
 );
 
 /** A field `slots` replaced in 10xagents 1.0.0, which fails with `message` when it's present. */
@@ -70,7 +73,7 @@ export const AgentSchema = v.strictObject({
   squad: v.optional(v.strictObject({ role: v.optional(Text) })),
   slots: v.optional(v.record(Id, SlotSchema, "must be slots by id, like { role: <text> }"), {}),
   sections: removed("move each section's text to slots.<id>"),
-  traits: removed("list each trait as { trait: <id> } in the slot it fills"),
+  traits: removed("list each trait as { id: <id> } in the slot it fills"),
 });
 export type Agent = Omit<v.InferOutput<typeof AgentSchema>, "sections" | "traits">;
 export type TraitRef = v.InferOutput<typeof TraitRefSchema>;
@@ -137,12 +140,6 @@ const OverrideSchema = v.union(
 );
 export type Override = v.InferOutput<typeof OverrideSchema>;
 
-/** A trait a target adds: its id, or `{ trait, params }`. A bare id becomes `{ trait: <id> }`. */
-const TargetTraitSchema = v.pipe(
-  v.union([Id, TraitRefSchema], "must be a trait id, or { trait, params }"),
-  v.transform((ref): TraitRef => (typeof ref === "string" ? { trait: ref, params: {} } : ref)),
-);
-
 const TARGET_AGENT_SHAPE = "must be an agent id, or { id } with traits, runtime or model";
 
 /**
@@ -156,7 +153,7 @@ const TargetAgentSchema = v.union(
     v.pipe(
       v.strictObject({
         id: Id,
-        traits: v.optional(v.array(TargetTraitSchema)),
+        traits: v.optional(v.array(TraitRefSchema)),
         runtime: v.optional(Text),
         model: v.optional(ModelSchema),
       }),

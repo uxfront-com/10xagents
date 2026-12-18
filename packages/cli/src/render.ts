@@ -108,6 +108,8 @@ const TRAIT_KEY = /^traits\.([^.]+)$/;
 const GLOBAL_PLACEHOLDER = /\{\{\s*global\s*\}\}/;
 const SLOT_PLACEHOLDER = /\{\{\s*slot:([^{}\s]*)\s*\}\}/g;
 
+const traitId = (ref: TraitRef): string => (typeof ref === "string" ? ref : ref.id);
+
 /** Drops a block's blank first lines and trailing whitespace, keeping its indentation. */
 const trimBlock = (block: string): string => block.replace(/^(?:[ \t]*\n)+/, "").trimEnd();
 
@@ -340,8 +342,8 @@ export const renderTarget = (
      * `field` of `at`.
      */
     const addTrait = (ref: TraitRef, at: string, field: string, slot?: string) => {
-      const id = ref.trait;
-      const given = ref.params;
+      const id = traitId(ref);
+      const given = typeof ref === "string" ? {} : ref.params;
       const trait = findTrait(id);
       if (!trait) {
         if (!setup.broken.has(`trait:${id}`)) {
@@ -400,7 +402,7 @@ export const renderTarget = (
         if (typeof fragment === "string") {
           fill(slot, interpolate(fragment, agentScope, report(file, field)));
         } else {
-          has.add(fragment.trait);
+          has.add(fragment.id);
           addTrait(fragment, file, field, slot);
         }
       });
@@ -409,7 +411,7 @@ export const renderTarget = (
     const added = targetTraits.get(agent.id);
     added?.traits.forEach((ref, index) => {
       const field = `agents[${added.index}].traits[${index}]`;
-      const id = ref.trait;
+      const id = traitId(ref);
       if (has.has(id)) {
         atTarget(field, `agent ${agent.id} already has trait ${id}`);
         return;

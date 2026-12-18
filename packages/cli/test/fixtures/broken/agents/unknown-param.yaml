@@ -6,5 +6,5 @@ concurrency: 1
 slots:
   role: You do one thing.
   how-you-work:
-    - { trait: tone, params: { loudness: 3 } }
+    - { id: tone, params: { loudness: 3 } }
   handback: The result.

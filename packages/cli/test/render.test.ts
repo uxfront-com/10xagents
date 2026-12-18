@@ -114,7 +114,7 @@ describe("render", () => {
   it("looks traits up in the target's folder first", () => {
     const rendered = renderOk({
       ...baseSetup(),
-      "agents/alpha.yaml": ALPHA.replace("slots:", "slots:\n  boundaries: [{ trait: care }]"),
+      "agents/alpha.yaml": ALPHA.replace("slots:", "slots:\n  boundaries: [{ id: care }]"),
       "traits/care.md": "---\nsection: boundaries\n---\nShared care.\n",
       "targets/t/traits/care.md": "---\nsection: boundaries\n---\nTarget care.\n",
     });
@@ -135,8 +135,8 @@ describe("render", () => {
         "  how-you-work:",
         "    - |",
         "      Own text.",
-        "    - { trait: second }",
-        "    - { trait: first, params: { tone: dry, count: 2, loud: false } }",
+        "    - { id: second }",
+        "    - { id: first, params: { tone: dry, count: 2, loud: false } }",
         "  handback: H.",
         "",
       ].join("\n"),
@@ -154,7 +154,7 @@ describe("render", () => {
       ...baseSetup(),
       "agents/beta.yaml": BETA.replace(
         "  role: You're the Beta.",
-        "  role: [You're the Beta., { trait: first }]",
+        "  role: [You're the Beta., { id: first }]",
       ),
       "traits/first.md": "---\nsection: role\n---\nFirst.\n",
       "traits/tone.md":
@@ -185,7 +185,7 @@ describe("render", () => {
         "workflows: [flow]",
         "agents:",
         "  - alpha",
-        "  - { id: beta, traits: [{ trait: tone, params: { greeting: Hello } }] }",
+        "  - { id: beta, traits: [{ id: tone, params: { greeting: Hello } }] }",
         "overrides:",
         "  traits.tone: { append: more.md }",
         "",
@@ -448,7 +448,7 @@ describe("render", () => {
   it("appends to a step and to an opt-in trait with one blank line, and replaces a step", () => {
     const rendered = renderOk({
       ...baseSetup(),
-      "agents/alpha.yaml": ALPHA.replace("slots:", "slots:\n  boundaries: [{ trait: care }]"),
+      "agents/alpha.yaml": ALPHA.replace("slots:", "slots:\n  boundaries: [{ id: care }]"),
       "traits/care.md": "---\nsection: boundaries\n---\nCare.\n",
       ...target([
         "overrides:",
@@ -611,7 +611,7 @@ describe("slot fragments", () => {
     const rendered = renderOk({
       ...baseSetup(),
       ...care,
-      "agents/alpha.yaml": alphaWith(["  boundaries:", "    - { trait: care }", "    - After."]),
+      "agents/alpha.yaml": alphaWith(["  boundaries:", "    - { id: care }", "    - After."]),
     });
     expect(promptOf(rendered, "alpha")).toContain("## Boundaries\n\nCare.\n\nAfter.\n\n## What");
   });
@@ -630,7 +630,7 @@ describe("slot fragments", () => {
     const rendered = renderOk({
       ...baseSetup(),
       ...care,
-      "agents/alpha.yaml": alphaWith(["  how-you-work: [{ trait: care }]"]),
+      "agents/alpha.yaml": alphaWith(["  how-you-work: [{ id: care }]"]),
     });
     expect(promptOf(rendered, "alpha")).toContain("## How you work\n\nCare.\n\n## What");
     expect(promptOf(rendered, "alpha")).not.toContain("## Boundaries");
@@ -641,7 +641,7 @@ describe("slot fragments", () => {
       ...baseSetup(),
       ...care,
       "traits/last.md": "---\nsection: boundaries\n---\nLast.\n",
-      "agents/alpha.yaml": alphaWith(["  boundaries:", "    - First.", "    - { trait: care }"]),
+      "agents/alpha.yaml": alphaWith(["  boundaries:", "    - First.", "    - { id: care }"]),
       "targets/t/target.yaml": [
         "id: t",
         "connector: fake",
@@ -663,7 +663,7 @@ describe("slot fragments", () => {
       "agents/alpha.yaml": alphaWith([
         "  how-you-work:",
         "    - Before, by {{agent.name}}.",
-        "    - { trait: tone, params: { voice: plain } }",
+        "    - { id: tone, params: { voice: plain } }",
       ]),
       ...target(["overrides:", "  traits.tone: { append: more.md }"]),
       "targets/t/more.md": "More, for {{agent.name}}.\n",

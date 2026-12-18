@@ -6,5 +6,5 @@ concurrency: 1
 slots:
   role: You do one thing.
   how-you-work:
-    - { trait: nope }
+    - { id: nope }
   handback: The result.

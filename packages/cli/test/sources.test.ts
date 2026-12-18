@@ -41,7 +41,7 @@ const baseFiles = (): Files => ({
     "concurrency: 1",
     "slots:",
     "  role: You're the Alpha.",
-    "  how-you-work: [{ trait: tone }]",
+    "  how-you-work: [{ id: tone }]",
     "  handback: The result.",
     "",
   ].join("\n"),

@@ -109,9 +109,9 @@ squad:
 slots:
   role: You're the Planner.
   how-you-work:
-    - { trait: plan-from-code }
+    - { id: plan-from-code }
     - Write the plan for someone who wasn't in the discussion.
-    - { trait: tone, params: { formal: false } }
+    - { id: tone, params: { formal: false } }
   handback: A plan a stranger could pick up cold.
 ```
 
@@ -125,11 +125,11 @@ slots:
 | `template`    | no       | The template to render with (see [Template resolution](#template-resolution))                     |
 | `skills`      | no       | The skills to attach. The Multica connector attaches only the ones the target has                 |
 | `squad.role`  | no       | The agent's role in every squad it's in, unless a squad gives it another. The default is `member` |
-| `slots`       | no       | Each slot's text, by slot id: one string, or a list of strings and `{ trait, params }` references |
+| `slots`       | no       | Each slot's text, by slot id: one string, or a list of strings and `{ id, params }` references    |
 
-In a slot's list, a string is always text, even when it matches a trait's id, and `{ trait: <id>, params }` is always a reference to an opt-in trait. The list renders in its order, so a trait can come before the agent's own text. Any other item fails `validate` at its index, like `slots.how-you-work[1]: must be text, or { trait, params }`.
+In a slot's list, a string is always text, even when it matches a trait's id, and `{ id: <id>, params }` is always a reference to an opt-in trait. The list renders in its order, so a trait can come before the agent's own text. Any other item fails `validate` at its index, like `slots.how-you-work[1]: must be text, or { id, params }`.
 
-10xagents 1.0.0 replaced an agent's sections and its own list of traits with `slots`, and `validate` names `slots` when it finds either old field. To move an agent, put each section's text under `slots.<id>`, then add each trait as `{ trait: <id>, params }` to the list of the slot its `section:` names.
+10xagents 1.0.0 replaced an agent's sections and its own list of traits with `slots`, and `validate` names `slots` when it finds either old field. To move an agent, put each section's text under `slots.<id>`, then add each trait as `{ id: <id>, params }` to the list of the slot its `section:` names.
 
 Leave `thinking` out of a `model` when the platform has no thinking level to set for the agent, like a Multica runtime with no reasoning control. The agent then gets none.
 
@@ -232,7 +232,7 @@ An override's key is `workflows.<id>.steps.<column>`, `traits.<id>` or `traits.g
 
 An override must be an `append`, or a `replace` that really changes behaviour. Never copy a file to change a name or a pronoun: a var does that, and a copy drifts from the original with every change made to it.
 
-A target's traits let it choose a behaviour without a copy of the agent, like how `qa` merges in one workspace. An entry's `traits` lists trait ids, or `{ trait: <id>, params }` for a trait with params. Each one goes to the slot its `section:` names, after the agent's own fragments for that slot, with the same params and overrides, and the trait resolves in the target's folder first, then the setup's. `validate` reports their errors against `target.yaml`, like `agents[3].traits[0]: no trait merge-on-pass in targets/example/traits/ or traits/`, and refuses a trait the agent already has.
+A target's traits let it choose a behaviour without a copy of the agent, like how `qa` merges in one workspace. Each one goes to the slot its `section:` names, after the agent's own fragments for that slot, with the same params and overrides, and the trait resolves in the target's folder first, then the setup's. `validate` reports their errors against `target.yaml`, like `agents[3].traits[0]: no trait merge-on-pass in targets/example/traits/ or traits/`, and refuses a trait the agent already has.
 
 A target's model lets one workspace run an agent on another model without a copy of the agent, like `planner` above. It takes the same `id` and `thinking` as the agent's own `model`, and replaces the whole of it for this target only: in the rendered agent, in `{{agent.model.id}}` and `{{agent.model.thinking}}`, and in what the connector syncs. So a target's model with no `thinking` gives the agent no thinking level there, even when its own file has one. Every other target keeps the agent's own model.
 
