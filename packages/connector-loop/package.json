@@ -1,6 +1,6 @@
 {
   "name": "@10xagents/connector-loop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The n8n Loop connector for 10xagents: sync a setup's agents to n8n Loop bots, with their names and prompts.",
   "keywords": [
     "10xagents",
