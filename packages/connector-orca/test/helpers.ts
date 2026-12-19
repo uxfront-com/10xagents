@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { runCli } from "10xagents";
-import type { Connector } from "10xagents";
+import type { Change, Connector, RenderedSetup } from "10xagents";
 import { afterEach, vi } from "vitest";
 
 import { createConnector } from "../src/index.ts";
@@ -109,3 +109,41 @@ export const plan = (dir: string, profile: string, ...rest: string[]): Promise<R
 /** `sync --yes` of the `orca` target into the bots folder `profile`. */
 export const sync = (dir: string, profile: string): Promise<Run> =>
   cli(dir, ["sync", "--dir", ".", "--target", "orca", "--profile", profile, "--yes"]);
+
+/** A rendered setup with one agent, enough for `plan` and `apply`. */
+export const oneAgent = (name: string, instructions: string): RenderedSetup => ({
+  target: {
+    id: "t",
+    workspace: "t",
+    connector: "orca",
+    workflows: [],
+    agents: [],
+    vars: {},
+    squads: {},
+    overrides: {},
+  },
+  agents: [
+    {
+      id: "a",
+      name,
+      description: "",
+      template: "default",
+      model: { id: "m" },
+      concurrency: 1,
+      skills: [],
+      role: "",
+      instructions,
+    },
+  ],
+  workflows: [],
+  skills: [],
+  sharedContext: "",
+  squads: [],
+});
+
+/** The changes `plan` gives for one agent against `root`, ready for `apply`. */
+export const planned = async (root: string, name: string, prompt: string): Promise<Change[]> => {
+  const orca = createConnector({ home: tempDir() });
+  const live = await orca.pull(oneAgent(name, prompt).target, { profile: root });
+  return (await orca.plan(oneAgent(name, prompt), live)).filter((change) => !change.note);
+};

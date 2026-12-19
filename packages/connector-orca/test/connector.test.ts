@@ -1,51 +1,23 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Change, RenderedSetup } from "10xagents";
+import type { Change } from "10xagents";
 import { describe, expect, it } from "vitest";
 
 import { createConnector } from "../src/index.ts";
 import { botsFolderOf, pull } from "../src/pull.ts";
 import { soulOf, starterSoul } from "./fake-orca.ts";
-import { botsFolder, cli, plan, starterSetup, sync, tempDir, writeFiles } from "./helpers.ts";
-
-/** A rendered setup with one agent, enough for `plan` and `apply`. */
-const oneAgent = (name: string, instructions: string): RenderedSetup => ({
-  target: {
-    id: "t",
-    workspace: "t",
-    connector: "orca",
-    workflows: [],
-    agents: [],
-    vars: {},
-    squads: {},
-    overrides: {},
-  },
-  agents: [
-    {
-      id: "a",
-      name,
-      description: "",
-      template: "default",
-      model: { id: "m" },
-      concurrency: 1,
-      skills: [],
-      role: "",
-      instructions,
-    },
-  ],
-  workflows: [],
-  skills: [],
-  sharedContext: "",
-  squads: [],
-});
-
-/** The changes `plan` gives for one agent against `root`, ready for `apply`. */
-const planned = async (root: string, name: string, prompt: string): Promise<Change[]> => {
-  const orca = createConnector({ home: tempDir() });
-  const live = await orca.pull(oneAgent(name, prompt).target, { profile: root });
-  return (await orca.plan(oneAgent(name, prompt), live)).filter((change) => !change.note);
-};
+import {
+  botsFolder,
+  cli,
+  oneAgent,
+  plan,
+  planned,
+  starterSetup,
+  sync,
+  tempDir,
+  writeFiles,
+} from "./helpers.ts";
 
 describe("finding the bots folder", () => {
   it("takes --profile, else ~/.orca/bots", () => {
@@ -144,7 +116,7 @@ describe("apply", () => {
     expect(soulOf(root, "lead")).toBe(starterSoul("Lead"));
   });
 
-  it("writes one change when another fails, and leaves no temporary file", async () => {
+  it("writes one change when another fails", async () => {
     const root = botsFolder([{ name: "Lead" }, { name: "Builder" }]);
     const changes = [
       ...(await planned(root, "Lead", "Lead the work.")),
