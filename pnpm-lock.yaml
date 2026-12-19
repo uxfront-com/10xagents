@@ -17,6 +17,9 @@ importers:
       '@10xagents/connector-multica':
         specifier: workspace:*
         version: link:packages/connector-multica
+      '@10xagents/connector-orca':
+        specifier: workspace:*
+        version: link:packages/connector-orca
       '@changesets/cli':
         specifier: ^3.0.3
         version: 3.0.3
@@ -93,6 +96,28 @@ importers:
         version: 5.1.0(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/connector-multica:
+    dependencies:
+      diff:
+        specifier: ^8.0.4
+        version: 8.0.4
+    devDependencies:
+      10xagents:
+        specifier: workspace:*
+        version: link:../cli
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@uxfront/typescript-config':
+        specifier: ^0.1.0
+        version: 0.1.0
+      tsdown:
+        specifier: ^0.23.0
+        version: 0.23.7(typescript@7.0.2)
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/connector-orca:
     dependencies:
       diff:
         specifier: ^8.0.4

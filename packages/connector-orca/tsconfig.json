@@ -1,0 +1,10 @@
+{
+  "extends": "@uxfront/typescript-config/tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "lib": ["es2024"],
+    "types": ["node"],
+    "customConditions": ["@10xagents/source"]
+  },
+  "include": ["src", "test", "tsdown.config.ts", "vitest.config.ts"]
+}
