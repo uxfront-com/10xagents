@@ -2,6 +2,7 @@
 // make happen once the soul has been read.
 
 import { readdirSync } from "node:fs";
+import type * as Fs from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +14,7 @@ import { botsFolder, planned } from "./helpers.ts";
 const renameSync = vi.hoisted(() => vi.fn());
 
 vi.mock("node:fs", async (importOriginal) => {
-  const fs = await importOriginal<typeof import("node:fs")>();
+  const fs = await importOriginal<typeof Fs>();
   renameSync.mockImplementation(fs.renameSync);
   return { ...fs, renameSync };
 });
