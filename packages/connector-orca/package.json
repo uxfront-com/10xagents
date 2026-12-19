@@ -1,6 +1,6 @@
 {
   "name": "@10xagents/connector-orca",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The Orca connector for 10xagents: sync a setup's agents to Orca bots, with each prompt in the bot's SOUL.md.",
   "keywords": [
     "10xagents",
