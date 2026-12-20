@@ -37,16 +37,16 @@ Every command reads the setup in `.10xagents` unless you pass `--dir`, which tak
 
 When something's wrong, a command prints one line per error, as `<file>: <field>: <message>`, then the count, and exits 1. A file fetched from GitHub shows as its source at its commit, rather than a path into the cache.
 
-| Command      | What it does                                                                 |
-| ------------ | ---------------------------------------------------------------------------- |
-| `init`       | Writes a new setup that extends another, with a starter target and a lock    |
-| `install`    | Pins every GitHub source to a commit in `10xagents.lock`                     |
-| `validate`   | Checks the schemas, every reference and every workflow's graph               |
-| `build`      | Renders a target's prompts, workflows, shared context and squads to a folder |
-| `plan`       | Shows what differs between a target and its live workspace                   |
-| `sync`       | Applies that difference after you confirm, and logs the setup's hash         |
-| `bench`      | Measures how the team did over a window                                      |
-| `connectors` | Lists the installed connectors and what each can do                          |
+| Command      | What it does                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `init`       | Writes a new setup that extends another, with a starter target and a lock                 |
+| `install`    | Pins every GitHub source to a commit in `10xagents.lock`                                  |
+| `validate`   | Checks the schemas, every reference and every workflow's graph                            |
+| `build`      | Renders a target's prompts, workflows, shared context, squads and automations to a folder |
+| `plan`       | Shows what differs between a target and its live workspace                                |
+| `sync`       | Applies that difference after you confirm, and logs the setup's hash                      |
+| `bench`      | Measures how the team did over a window                                                   |
+| `connectors` | Lists the installed connectors and what each can do                                       |
 
 ### init
 
@@ -92,8 +92,9 @@ A source written with a full commit SHA keeps that commit. For a private reposit
 - `workflows/<id>.json`: the columns, with each step's rendered text.
 - `shared-context.md`: the global traits, when the connector's platform has a shared context.
 - `squad.md` for a target's single `squad`, or `squads/<id>.md` for each of its `squads`: the squad's name, leader and member roles as frontmatter, then its instructions.
+- `automations/<id>.md` for each automation the target's `automations` lists: its title, assignee, mode, issue title and schedules as frontmatter, then its prompt. The schedules are the target's, when it gives them.
 
-The same setup always gives the same bytes. `build` loads the target's connector, so the column names and the shared context match what `sync` would write, and runs the connector's own checks.
+The same setup always gives the same bytes. `build` loads the target's connector, so the column names and the shared context match what `sync` would write, and runs the connector's own checks. A target that lists automations needs a connector with the `automations` capability.
 
 | Flag       | Default      | What it does                                          |
 | ---------- | ------------ | ----------------------------------------------------- |
@@ -172,7 +173,7 @@ The Claude Code collector reads the transcripts in `$CLAUDE_CONFIG_DIR/projects`
 `connectors` lists every connector installed where the CLI can load it, with its capabilities:
 
 ```text
-multica: sharedContext: yes, workflowPerIssue: no, squads: yes, skills: yes, metrics: requests-touched, requests, …
+multica: sharedContext: yes, workflowPerIssue: no, squads: yes, skills: yes, automations: yes, metrics: requests-touched, requests, …
 ```
 
 ## Library

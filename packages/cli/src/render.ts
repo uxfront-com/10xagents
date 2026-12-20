@@ -1,4 +1,5 @@
-// Renders one target of a setup: every agent's prompt, its workflows, the shared context and the squad.
+// Renders one target of a setup: every agent's prompt, its workflows, the shared context, the
+// squads and the automations.
 
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -7,7 +8,7 @@ import type { ColumnNames } from "./contract.ts";
 import { BUILT_IN_TEMPLATES } from "./default-template.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 import type { LoadedAgent, Setup, Skill, SourceText, Template, Trait } from "./loader.ts";
-import type { Agent, Scalar, Target, TraitRef, Workflow } from "./schema.ts";
+import type { Agent, Automation, Scalar, Target, TraitRef, Workflow } from "./schema.ts";
 import { interpolate, joinBlocks, normalize } from "./text.ts";
 import type { Scope } from "./text.ts";
 
@@ -74,6 +75,22 @@ export interface RenderedSkill {
   dir: string;
 }
 
+/** An automation: a prompt an agent or a squad runs on each of its schedules. */
+export interface RenderedAutomation {
+  id: string;
+  /** The title the platform shows, unique in the target. */
+  title: string;
+  /** One of the two: the agent's id, or the squad's id in the target. */
+  assignee: { agent: string } | { squad: string };
+  mode: Automation["mode"];
+  /** The title of the issue each run opens, in `create_issue` mode. `{{date}}` stays as it is. */
+  issueTitle?: string;
+  /** The target's schedules for it, or else the automation's own. */
+  schedules: { cron: string; timezone: string }[];
+  /** The rendered prompt, with no trailing newline. */
+  prompt: string;
+}
+
 export interface RenderedSetup {
   target: RenderedTarget;
   agents: RenderedAgent[];
@@ -89,6 +106,8 @@ export interface RenderedSetup {
   squads: RenderedSquad[];
   /** @deprecated Read `squads`. The single `squad` key's squad, without `id`, exactly as before. */
   squad?: Omit<RenderedSquad, "id">;
+  /** Every automation the target lists, in its order. Empty when it lists none. */
+  automations: RenderedAutomation[];
 }
 
 interface Piece {
@@ -577,6 +596,60 @@ export const renderTarget = (
     });
   }
 
+  // Automations: the target's schedules replace the automation's own, and its assignee is one of
+  // the target's agents or squads.
+  const automationIds = target.automations.map((entry) =>
+    typeof entry === "string" ? entry : entry.id,
+  );
+  const titles = new Map<string, string>();
+  const automations = target.automations.flatMap((entry, index): RenderedAutomation[] => {
+    const id = automationIds[index] ?? "";
+    const field = `automations[${index}]`;
+    if (automationIds.indexOf(id) !== index) {
+      atTarget(field, `lists ${id} twice`);
+      return [];
+    }
+    const loadedAutomation = setup.automations.get(id);
+    if (!loadedAutomation) {
+      if (!setup.broken.has(`automation:${id}`)) {
+        atTarget(field, `no automation ${id} in automations/`);
+      }
+      return [];
+    }
+    const { file, automation, body } = loadedAutomation;
+    const other = titles.get(automation.title);
+    if (other === undefined) titles.set(automation.title, id);
+    else
+      diagnostics.add(
+        file,
+        "title",
+        `${automation.title} is also the title of automation ${other}`,
+      );
+    if (automation.agent !== undefined && !agentIds.includes(automation.agent)) {
+      diagnostics.add(file, "agent", `${automation.agent} is not one of target ${slug}'s agents`);
+    }
+    if (automation.squad !== undefined && !squads.some((one) => one.id === automation.squad)) {
+      diagnostics.add(file, "squad", `${automation.squad} is not one of target ${slug}'s squads`);
+    }
+    const prompt = renderPieces([{ file, field: "body", text: body }], scope);
+    if (!prompt) diagnostics.add(file, "body", "is empty: the prompt is what each run is asked");
+    const schedules = typeof entry === "string" ? automation.schedules : entry.schedules;
+    return [
+      {
+        id,
+        title: automation.title,
+        assignee:
+          automation.agent === undefined
+            ? { squad: automation.squad ?? "" }
+            : { agent: automation.agent },
+        mode: automation.mode,
+        ...(automation.issue_title === undefined ? {} : { issueTitle: automation.issue_title }),
+        schedules: schedules.map(({ cron, timezone }) => ({ cron, timezone })),
+        prompt,
+      },
+    ];
+  });
+
   // Skills: the target's own first, so it replaces the setup's skill with its name.
   const skills = new Map<string, Skill>([...setup.skills, ...loaded.skills]);
 
@@ -590,6 +663,7 @@ export const renderTarget = (
     sharedContext,
     squads,
     ...(squad ? { squad } : {}),
+    automations,
   };
 };
 

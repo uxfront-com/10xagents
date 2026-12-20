@@ -1,4 +1,4 @@
-// The schemas of a setup's files: agents, traits, templates, workflows and targets.
+// The schemas of a setup's files: agents, traits, templates, workflows, automations and targets.
 
 import * as v from "valibot";
 
@@ -183,6 +183,77 @@ const SquadSchema = v.strictObject({
   instructions: v.optional(Text),
 });
 
+/** An IANA time zone's shape: no offsets like `+02:00`, which `Intl` takes and Multica doesn't. */
+const TIME_ZONE = /^[A-Za-z][\w+-]*(\/[\w+-]+)*$/;
+
+/**
+ * Whether `zone` is an IANA time zone `Intl` knows, like `UTC` or `Europe/Bucharest`, spelled as
+ * the database spells it: `Intl` ignores case, and Multica's server doesn't.
+ */
+const isTimeZone = (zone: string): boolean => {
+  if (!TIME_ZONE.test(zone)) return false;
+  try {
+    const known = new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+    return known === zone || known.toLowerCase() !== zone.toLowerCase();
+  } catch {
+    return false;
+  }
+};
+
+/** A cron expression's fields: minute, hour, day of month, month and day of week. */
+const CRON_FIELDS = 5;
+/** Fields of digits, names, `*`, ranges, steps and lists, with one space between them. */
+const CRON = /^[\w*/,?#-]+( [\w*/,?#-]+)*$/;
+
+/** One schedule of an automation. Its cron comes out with single spaces between its fields. */
+const ScheduleSchema = v.strictObject({
+  cron: v.pipe(
+    v.string('must be text, like "0 18 * * *"'),
+    v.transform((cron) => cron.trim().split(/\s+/).join(" ")),
+    v.check(
+      (cron) => cron.split(" ").length === CRON_FIELDS && CRON.test(cron),
+      "must be five fields: minute, hour, day of month, month and day of week",
+    ),
+  ),
+  timezone: v.optional(
+    v.pipe(v.string(), v.check(isTimeZone, "must be a time zone, like UTC or Europe/Bucharest")),
+    "UTC",
+  ),
+});
+
+const SchedulesSchema = v.pipe(
+  v.array(ScheduleSchema),
+  v.minLength(1, "must list at least one schedule"),
+);
+
+/** The modes an automation runs in: it opens an issue for each run, or only runs. */
+const AUTOMATION_MODES = ["create_issue", "run_only"] as const;
+
+/** An automation's frontmatter. Its body is the prompt. */
+export const AutomationSchema = v.strictObject({
+  title: Text,
+  agent: v.optional(Id),
+  squad: v.optional(Id),
+  mode: v.picklist(AUTOMATION_MODES, "must be create_issue or run_only"),
+  issue_title: v.optional(Text),
+  schedules: SchedulesSchema,
+});
+export type Automation = v.InferOutput<typeof AutomationSchema>;
+
+/**
+ * An automation a target lists: its id, or `{ id, schedules }` to replace its schedules in this
+ * target only. It picks its schema by the input's type, so a bad schedule is reported at its field.
+ */
+const TargetAutomationSchema = v.lazy((input) =>
+  typeof input === "string"
+    ? Id
+    : v.strictObject(
+        { id: Id, schedules: SchedulesSchema },
+        "must be an automation id, or { id, schedules }",
+      ),
+);
+export type TargetAutomation = v.InferOutput<typeof TargetAutomationSchema>;
+
 export const TargetSchema = v.strictObject({
   id: Id,
   workspace: v.optional(Text),
@@ -207,6 +278,7 @@ export const TargetSchema = v.strictObject({
     {},
   ),
   overrides: v.optional(v.record(v.string(), OverrideSchema), {}),
+  automations: v.optional(v.array(TargetAutomationSchema), []),
 });
 export type Target = v.InferOutput<typeof TargetSchema>;
 

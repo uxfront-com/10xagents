@@ -1,5 +1,5 @@
-// The Multica connector: syncs a target's agents, skills, squads, workflows and Agent context to
-// a Multica workspace through the `multica` CLI.
+// The Multica connector: syncs a target's agents, skills, squads, automations, workflows and Agent
+// context to a Multica workspace through the `multica` CLI.
 
 import type {
   BenchQuery,
@@ -93,6 +93,8 @@ export const createConnector = (options: MulticaConnectorOptions = {}): Connecto
     workflowPerIssue: false,
     squads: true,
     skills: true,
+    // Multica's autopilots, each with its schedule triggers.
+    automations: true,
     metrics: MULTICA_METRICS,
   },
   // Multica's daemon runs each agent in a folder under its `multica_workspaces…` directory.

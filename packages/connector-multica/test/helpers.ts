@@ -185,6 +185,25 @@ export interface FakeState {
     project_ids: string[];
   }[];
   projects: { id: string; title: string }[];
+  /** The workspace's autopilots, each with its triggers. None when it's missing. */
+  autopilots?: {
+    id: string;
+    title: string;
+    description: string;
+    assignee_type: string;
+    assignee_id: string;
+    status: string;
+    execution_mode: string;
+    issue_title_template: string | null;
+    triggers: {
+      id: string;
+      kind: string;
+      enabled: boolean;
+      cron_expression: string | null;
+      timezone: string | null;
+      label: string | null;
+    }[];
+  }[];
   statuses?: { key: string; name: string; category: string }[];
   fail?: Record<string, string>;
   noWorkflowCommand?: boolean;
@@ -241,7 +260,7 @@ export interface Fake {
 }
 
 const READS =
-  /^(workspace (list|get|member list)|skill (list|get)|agent (list|get)|runtime list|squad (list|get|member list)|workflow (list|get)|project list)\b/;
+  /^(workspace (list|get|member list)|skill (list|get)|agent (list|get)|runtime list|squad (list|get|member list)|workflow (list|get)|project list|autopilot (list|get))\b/;
 
 /** A fake Multica with `state`, a home with the profiles named, and an environment that leaks. */
 export const fake = (state: FakeState = freshState(), profiles: string[] = ["p1"]): Fake => {

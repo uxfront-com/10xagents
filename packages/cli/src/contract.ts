@@ -16,6 +16,11 @@ export interface Capabilities {
   squads: boolean;
   /** The platform attaches skills to agents. */
   skills: boolean;
+  /**
+   * The platform runs automations: a prompt an agent or a squad runs on a schedule. Without it,
+   * the CLI refuses a target that lists automations.
+   */
+  automations?: boolean;
   /** The metrics `bench` can report. Any other metric shows as `n/a`. */
   metrics: MetricId[];
 }

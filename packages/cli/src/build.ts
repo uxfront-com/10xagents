@@ -35,6 +35,7 @@ const withFrontmatter = (data: Record<string, unknown>, text: string): string =>
  * - `shared-context.md`: the global traits, when the connector has a shared context.
  * - `squad.md`, for the single `squad` key, or `squads/<id>.md`, for each of `squads`: the squad's
  *   name, leader and member roles as frontmatter, then its instructions.
+ * - `automations/<id>.md`: the automation's settings as frontmatter, then its prompt.
  */
 export const buildFiles = (rendered: RenderedSetup): Map<string, string> => {
   const files = new Map<string, string>();
@@ -49,6 +50,9 @@ export const buildFiles = (rendered: RenderedSetup): Map<string, string> => {
   for (const { id, instructions, ...squad } of rendered.squads) {
     const path = rendered.target.squad ? "squad.md" : `squads/${id}.md`;
     files.set(path, withFrontmatter(squad, instructions));
+  }
+  for (const { id, prompt, ...automation } of rendered.automations) {
+    files.set(`automations/${id}.md`, withFrontmatter(automation, prompt));
   }
   return files;
 };

@@ -65,7 +65,8 @@ Let's start with what a setup is made of. Each piece is a file, and each has an 
 | Skill        | `skills/<name>/SKILL.md`           | A skill every target gets, with the rest of its folder                                            |
 | Squad        | `squad.md`                         | The instructions of a target's single `squad`                                                     |
 | Squads       | `squads/<id>.md`                   | The instructions of one of a target's `squads`, by its id                                         |
-| Target       | `targets/<slug>/target.yaml`       | One place to sync to: its connector, workflows, agents, vars, squads and overrides                |
+| Automation   | `automations/<id>.md`              | A prompt an agent or a squad runs on a schedule, for the targets that list it                     |
+| Target       | `targets/<slug>/target.yaml`       | One place to sync to: its connector, workflows, agents, vars, squads, automations and overrides   |
 | Config       | `10xagents.config.ts`              | The setups this one extends, and the target `build` uses when `--target` is left out              |
 
 A target folder can also hold `templates/`, `traits/`, `traits/global/`, `skills/`, `squads/` and a `squad.md` of its own, which only that target gets. A full setup looks like this:
@@ -81,6 +82,7 @@ my-setup/
     global/01-owner.md
     plan-from-code.md
   agents/planner.yaml
+  automations/daily-check.md
   workflows/
     request/
       workflow.yaml
@@ -186,6 +188,34 @@ Every column that hands off to an agent needs its `steps/<key>.md`, and a column
 
 Beside `id`, `entry` and `columns`, a workflow can set a `prefix`. A connector that merges a target's workflows into one, like Multica's, puts it before a later workflow's column names in place of its id, so `prefix: In Parts /` turns `planning` into In Parts / Planning. A connector that keeps workflows apart ignores it.
 
+### Automations
+
+An automation is a prompt that an agent or a squad runs on a schedule, like a daily check. Its file is Markdown: the settings as frontmatter, then the prompt, which can reference `{{vars.*}}` and `{{workflows.*}}` like a step:
+
+```md
+---
+title: Daily check
+agent: planner
+mode: run_only
+schedules:
+  - cron: "0 18 * * *"
+    timezone: Europe/Bucharest
+---
+
+Look at what changed today, and say what needs doing.
+```
+
+| Field         | Required | What it holds                                                                                                    |
+| ------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `title`       | yes      | The title the platform shows, unique in each target. The Multica connector matches live autopilots by it         |
+| `agent`       | one of   | The agent that runs it, one of the target's agents                                                               |
+| `squad`       | one of   | The squad that runs it, by its id in the target's `squads`, or `squad` for the single `squad` key                |
+| `mode`        | yes      | `create_issue` opens an issue for each run, and `run_only` only runs                                             |
+| `issue_title` | no       | The title of the issue each run opens, with `create_issue` only. `{{date}}` is the only reference it takes       |
+| `schedules`   | yes      | One or more `{ cron, timezone }`: a cron of five fields, and a time zone like `Europe/Bucharest`, UTC by default |
+
+A target runs only the automations its `automations` lists, and only on a connector with the `automations` capability.
+
 ### Targets
 
 A target is one place the setup syncs to, like a workspace:
@@ -214,20 +244,23 @@ squads:
 overrides:
   workflows.request.steps.planning: { replace: overrides/planning.md }
   traits.global.01-owner: { append: overrides/owner-extra.md }
+automations:
+  - { id: daily-check, schedules: [{ cron: "0 17 * * *", timezone: Europe/Bucharest }] }
 ```
 
-| Field       | What it holds                                                                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`        | The target's slug, matching its folder name                                                                                                                                                                                                             |
-| `workspace` | The platform's workspace. The default is the target's `id`                                                                                                                                                                                              |
-| `connector` | The connector's id, like `multica`                                                                                                                                                                                                                      |
-| `template`  | The template for every agent that names none                                                                                                                                                                                                            |
-| `workflows` | The workflows the target uses, in order                                                                                                                                                                                                                 |
-| `agents`    | The agents the target syncs, each as an id, or as `{ id }` with any of `traits` to give it opt-in traits, `runtime` to name where it runs and `model` to give it another model, in this target only. Every agent a column hands off to has to be listed |
-| `vars`      | Values the texts reference as `{{vars.<name>}}`. The Multica connector reads `vars.owner` for `handoff: owner`                                                                                                                                          |
-| `squad`     | One squad of every agent the target lists: `name`, `leader` and an optional `instructions` file, which replaces `squad.md`. A target has `squad` or `squads`, not both                                                                                  |
-| `squads`    | Squads by id, each with `name`, `leader`, `members` and an optional `instructions` file, which replaces `squads/<id>.md`. A member is an agent id, or `{ id, role }` to give it a role in this squad                                                    |
-| `overrides` | Text that replaces or extends a step or a trait for this target only                                                                                                                                                                                    |
+| Field         | What it holds                                                                                                                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | The target's slug, matching its folder name                                                                                                                                                                                                             |
+| `workspace`   | The platform's workspace. The default is the target's `id`                                                                                                                                                                                              |
+| `connector`   | The connector's id, like `multica`                                                                                                                                                                                                                      |
+| `template`    | The template for every agent that names none                                                                                                                                                                                                            |
+| `workflows`   | The workflows the target uses, in order                                                                                                                                                                                                                 |
+| `agents`      | The agents the target syncs, each as an id, or as `{ id }` with any of `traits` to give it opt-in traits, `runtime` to name where it runs and `model` to give it another model, in this target only. Every agent a column hands off to has to be listed |
+| `vars`        | Values the texts reference as `{{vars.<name>}}`. The Multica connector reads `vars.owner` for `handoff: owner`                                                                                                                                          |
+| `squad`       | One squad of every agent the target lists: `name`, `leader` and an optional `instructions` file, which replaces `squad.md`. A target has `squad` or `squads`, not both                                                                                  |
+| `squads`      | Squads by id, each with `name`, `leader`, `members` and an optional `instructions` file, which replaces `squads/<id>.md`. A member is an agent id, or `{ id, role }` to give it a role in this squad                                                    |
+| `overrides`   | Text that replaces or extends a step or a trait for this target only                                                                                                                                                                                    |
+| `automations` | The automations the target runs, each as an id, or as `{ id, schedules }` to replace its schedules in this target only                                                                                                                                  |
 
 An override's key is `workflows.<id>.steps.<column>`, `traits.<id>` or `traits.global.<id>`, and its value is `{ replace: <file> }` or `{ append: <file> }`, with a path from the target's folder that stays inside the setup. `append` adds the file's text after the original, with a blank line between them. Each override must change something that exists, so a typo in a key fails `validate` instead of doing nothing.
 
@@ -284,7 +317,7 @@ The setup itself is the top layer, and each setup it extends sits below it. Of t
 
 Layers merge by id:
 
-- **An item replaces the same item below it whole.** Agents, templates, opt-in traits, global traits, targets and skills each resolve in the highest layer that has them.
+- **An item replaces the same item below it whole.** Agents, templates, opt-in traits, global traits, automations, targets and skills each resolve in the highest layer that has them.
 - **Steps change one at a time.** The highest layer with a `workflow.yaml` owns a workflow. A layer above it with only `workflows/<id>/steps/` replaces those steps and keeps the rest.
 - **A squad's instructions** come from the highest layer with a `squad.md`, or with a `squads/<id>.md` for each of `squads`, unless a target has its own.
 
@@ -382,6 +415,7 @@ A connector is an object of this shape. Its types come from `10xagents`, so a co
 | `workflowPerIssue` | An issue picks its own workflow, rather than taking its project's                                      |
 | `squads`           | The platform has squads, with a leader and member roles                                                |
 | `skills`           | The platform attaches skills to agents                                                                 |
+| `automations`      | The platform runs automations. It's optional, and without it the CLI refuses a target that lists any   |
 | `metrics`          | Not a flag: the ids of the metrics `bench` can report through the connector                            |
 
 Each change `plan` returns has a `kind`, an `id`, a one-line `summary` and, for text, a unified `diff`. A change only a person can make, like creating an agent, is `manual`, and one that's only something to know is a `note`. The CLI prints both before the rest and applies neither, and `plan` and `sync` exit 1 when there's a `manual` one.

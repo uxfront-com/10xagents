@@ -177,6 +177,16 @@ describe("validate", () => {
   });
 });
 
+/** The base setup, with an automation its target lists. */
+const withDaily = (): string =>
+  writeSetup({
+    ...baseSetup(),
+    "automations/daily.md":
+      "---\ntitle: Daily\nagent: alpha\nmode: run_only\nschedules: [{ cron: '0 18 * * *' }]\n---\nCheck what changed.\n",
+    "targets/t/target.yaml":
+      "id: t\nconnector: fake\nagents: [alpha, beta]\nautomations: [daily]\n",
+  });
+
 describe("build", () => {
   it("writes the same files twice", async () => {
     const work = tempDir();
@@ -235,6 +245,35 @@ describe("build", () => {
     );
   });
 
+  it("refuses a target's automations when its connector can't sync automations", async () => {
+    const dir = withDaily();
+    expect(await cli(dir, ["build", "--dir", ".", "--out", "dist"])).toBe(1);
+    expect(err).toEqual([
+      "targets/t/target.yaml: automations: connector fake can't sync automations: remove them, or use a connector that can",
+      "1 error.",
+    ]);
+    expect(readdirSync(dir)).not.toContain("dist");
+  });
+
+  it("refuses to plan a target's automations when its connector can't sync automations", async () => {
+    const dir = withDaily();
+    expect(await cli(dir, ["plan", "--dir", "."])).toBe(1);
+    expect(err.at(-2)).toBe(
+      "targets/t/target.yaml: automations: connector fake can't sync automations: remove them, or use a connector that can",
+    );
+  });
+
+  it("builds automations/<id>.md when the connector has the automations capability", async () => {
+    const work = tempDir();
+    const automations = fakeConnector({
+      capabilities: { ...fakeConnector().capabilities, automations: true },
+    });
+    expect(
+      await cli(work, ["build", "--dir", withDaily(), "--out", "dist"], { fake: automations }),
+    ).toBe(0);
+    expect(readTree(join(work, "dist"))["automations/daily.md"]).toContain("Check what changed.");
+  });
+
   it("exits 1 on a broken setup, and writes nothing", async () => {
     const work = tempDir();
     expect(await cli(work, ["build", "--dir", join(FIXTURES, "broken"), "--out", "dist"])).toBe(1);
@@ -278,8 +317,18 @@ describe("connectors", () => {
   it("lists each connector's capabilities", async () => {
     expect(await cli(tempDir(), ["connectors"])).toBe(0);
     expect(out).toEqual([
-      "fake: sharedContext: no, workflowPerIssue: no, squads: yes, skills: no, metrics: pass-rate\n",
-      "multica: sharedContext: no, workflowPerIssue: no, squads: yes, skills: no, metrics: pass-rate\n",
+      "fake: sharedContext: no, workflowPerIssue: no, squads: yes, skills: no, automations: no, metrics: pass-rate\n",
+      "multica: sharedContext: no, workflowPerIssue: no, squads: yes, skills: no, automations: no, metrics: pass-rate\n",
+    ]);
+  });
+
+  it("prints the automations capability of a connector that has it", async () => {
+    const automations = fakeConnector({
+      capabilities: { ...fakeConnector().capabilities, automations: true },
+    });
+    expect(await cli(tempDir(), ["connectors"], { fake: automations })).toBe(0);
+    expect(out).toEqual([
+      "fake: sharedContext: no, workflowPerIssue: no, squads: yes, skills: no, automations: yes, metrics: pass-rate\n",
     ]);
   });
 

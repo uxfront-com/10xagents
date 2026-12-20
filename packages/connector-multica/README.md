@@ -53,25 +53,34 @@ Each command uses one Multica CLI profile: the one `--profile` names, the only o
 | `workflowPerIssue` | no    | Multica attaches workflows to projects, so an issue can't pick its own                                 |
 | `squads`           | yes   | Each of the target's squads becomes a Multica squad, with its leader and each member's role            |
 | `skills`           | yes   | The setup's and the target's skills are imported into the workspace and attached to agents             |
+| `automations`      | yes   | Each of the target's automations becomes a Multica autopilot, with one schedule trigger per schedule   |
 | `metrics`          | 48    | Every metric in the Outcome, Review and Cost and time groups of the catalogue                          |
 
 ## What it syncs
 
 `plan` compares each of these with the workspace, and `sync` applies what differs, in this order:
 
-| Item          | How it's matched        | What changes                                                                                          |
-| ------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
-| Skills        | By name                 | A skill that's missing, or whose files differ, is imported whole, replacing the live one              |
-| Agents        | By `name`               | Instructions, description, runtime, model, thinking level and concurrency. Skills are only ever added |
-| Squads        | By each squad's `name`  | Its instructions, members, their roles and its leader. An agent can be in several squads              |
-| Workflow      | The workspace's Default | Every column, with its name, handoff, step text and moves                                             |
-| Agent context | The workspace's own     | The global traits                                                                                     |
+| Item          | How it's matched        | What changes                                                                                                  |
+| ------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Skills        | By name                 | A skill that's missing, or whose files differ, is imported whole, replacing the live one                      |
+| Agents        | By `name`               | Instructions, description, runtime, model, thinking level and concurrency. Skills are only ever added         |
+| Squads        | By each squad's `name`  | Its instructions, members, their roles and its leader. An agent can be in several squads                      |
+| Automations   | By marker, then `title` | The autopilot's title, prompt, assignee, mode, issue title and schedule triggers. It creates and deletes them |
+| Workflow      | The workspace's Default | Every column, with its name, handoff, step text and moves                                                     |
+| Agent context | The workspace's own     | The global traits                                                                                             |
 
 A few things it leaves to you, and says so with a `!` line:
 
 - **Agents and squads.** It never creates one, so create each agent and squad with the names the setup gives, then run `sync` again.
 - **Disabled skills.** A run loads only enabled skills, so a skill that's attached but switched off has to be switched on in the agent's Skills tab.
 - **The owner.** `handoff: owner` goes to the workspace member whose full name is `vars.owner`, or whose first name is, when only one member matches. A name that matches nobody, or several people, stops the workflow's sync until you fix it.
+
+Automations are the one thing it creates and deletes. Each one becomes an autopilot whose description is the prompt, then a hidden marker line, `<!-- 10xagents: <target>/<automation> -->`, so `sync` knows its own autopilots from the rest:
+
+- **It deletes only its own.** An autopilot with this target's marker for an automation the target no longer lists is deleted. One a person made, or another target's, is never touched.
+- **It adopts one by title.** An autopilot with the automation's title and no marker is updated and gets the marker, not duplicated. One with the title and another target's marker stays as it is, with a `!` line.
+- **It leaves the rest to you.** Webhook and API triggers, whether the autopilot is paused, and whether a trigger is enabled stay as you set them: a cron change keeps a disabled trigger off.
+- **It assigns by id.** The agent or squad that runs it has to be in the workspace, like an agent's, or the automation waits with a `!` line.
 
 It also never removes a skill from an agent, since one you attached by hand stays, and never moves a project to another workflow: a project on another one shows as a `·` line with the command that switches it back. The Agent context describes the workflow, so while the workflow can't sync, the context waits too.
 

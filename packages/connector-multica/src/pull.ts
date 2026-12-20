@@ -66,6 +66,33 @@ export interface LiveStep {
   back_status_key?: string;
 }
 
+/** An autopilot's schedule, webhook or API trigger. */
+export interface LiveTrigger {
+  id: string;
+  kind: string;
+  enabled: boolean;
+  /** A schedule's cron, `""` for another kind. */
+  cron_expression: string;
+  /** A schedule's time zone, `UTC` when Multica gives none. */
+  timezone: string;
+}
+
+export interface LiveAutopilot {
+  id: string;
+  title: string;
+  /** The run prompt, which ends with the sync's marker on an autopilot it made or adopted. */
+  description: string;
+  /** `agent` or `squad`. */
+  assignee_type: string;
+  assignee_id: string;
+  execution_mode: string;
+  issue_title_template: string;
+  triggers: LiveTrigger[];
+}
+
+/** The workspace's autopilots that aren't archived, or why they can't be read. */
+export type LiveAutopilots = LiveAutopilot[] | { problem: string };
+
 /** The Default workflow, or why it can't be synced. */
 export type LiveWorkflow =
   | { problem: string }
@@ -93,6 +120,7 @@ export type MulticaLive = {
   squad: LiveSquad | null;
   workflow: LiveWorkflow;
   projects: { id: string; name: string }[];
+  autopilots: LiveAutopilots;
 };
 
 /** A record read from Multica's JSON. */
@@ -226,6 +254,7 @@ export const pull = async (
     ];
   });
 
+  const autopilots = pullAutopilots(json);
   const workflow = pullWorkflow(json);
   const projects = rows(json(["project", "list"]), "project list").map((project) => ({
     id: text(project.id),
@@ -246,7 +275,57 @@ export const pull = async (
     squad: squads.find((squad) => squad.name === target.squad?.name) ?? null,
     workflow,
     projects,
+    autopilots,
   };
+};
+
+/** The status of an autopilot that was deleted, which may still be listed. */
+const ARCHIVED = "archived";
+/** The time zone Multica runs a schedule in when it has none. */
+const DEFAULT_TIMEZONE = "UTC";
+
+/** A CLI or server too old to know a command, as its error says. */
+const unknownCommand = (message: string): boolean =>
+  /unknown command|unknown flag|returned 404/i.test(message);
+
+/**
+ * Every autopilot that isn't archived, each with its triggers. `autopilot get` gives the autopilot
+ * and its triggers in one answer, so no `trigger-list` is needed.
+ */
+const pullAutopilots = (json: (args: string[]) => unknown): LiveAutopilots => {
+  let listed: Row[];
+  try {
+    listed = rows(row(json(["autopilot", "list"]), "autopilot list").autopilots, "autopilot list");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (unknownCommand(message)) {
+      return { problem: "this multica CLI or server has no autopilots: update it" };
+    }
+    throw error;
+  }
+  return listed
+    .filter((autopilot) => autopilot.status !== ARCHIVED)
+    .map((listedAutopilot): LiveAutopilot => {
+      const full = row(json(["autopilot", "get", text(listedAutopilot.id)]), "autopilot get");
+      const autopilot = row(full.autopilot, "autopilot get");
+      return {
+        id: text(autopilot.id),
+        title: text(autopilot.title),
+        description: text(autopilot.description),
+        // Older servers leave the type out, for an agent.
+        assignee_type: text(autopilot.assignee_type) || "agent",
+        assignee_id: text(autopilot.assignee_id),
+        execution_mode: text(autopilot.execution_mode),
+        issue_title_template: text(autopilot.issue_title_template),
+        triggers: rows(full.triggers ?? [], "autopilot get").map((trigger) => ({
+          id: text(trigger.id),
+          kind: text(trigger.kind),
+          enabled: trigger.enabled !== false,
+          cron_expression: text(trigger.cron_expression),
+          timezone: text(trigger.timezone) || DEFAULT_TIMEZONE,
+        })),
+      };
+    });
 };
 
 const pullWorkflow = (json: (args: string[]) => unknown): LiveWorkflow => {

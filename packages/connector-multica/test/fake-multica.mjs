@@ -267,6 +267,125 @@ if (a === "attachment" && b === "download") {
   process.stdout.write(JSON.stringify({ path }));
   process.exit(0);
 }
+// Autopilots, with the shapes multica prints: `list` and `trigger-list` wrap their rows, and
+// `get` gives the autopilot beside its triggers. `delete` and `trigger-delete` take no --output.
+state.autopilots ??= [];
+const autopilot = (id) =>
+  state.autopilots.find((item) => item.id === id) ?? fail(`no autopilot ${id}`);
+const trigger = (pilot, id) =>
+  pilot.triggers.find((item) => item.id === id) ?? fail(`no trigger ${id}`);
+const noOutput = () => {
+  if (json) fail("Error: unknown flag: --output");
+};
+const assignee = () => {
+  const name = flag("--agent");
+  if (name !== undefined) {
+    const found = state.agents.find((item) => item.id === name || item.name === name);
+    return found ? { assignee_type: "agent", assignee_id: found.id } : fail(`no agent ${name}`);
+  }
+  const squadId = flag("--squad-id");
+  if (squadId !== undefined) return { assignee_type: "squad", assignee_id: squad(squadId).id };
+  return undefined;
+};
+const MODES = ["create_issue", "run_only"];
+const fields = (pilot) => {
+  const { triggers: _triggers, ...rest } = pilot;
+  return rest;
+};
+if (a === "autopilot" && b === "list") {
+  scoped();
+  out({ autopilots: state.autopilots.map(fields), total: state.autopilots.length });
+}
+if (a === "autopilot" && b === "get") {
+  scoped();
+  const pilot = autopilot(c);
+  out({ autopilot: fields(pilot), triggers: pilot.triggers });
+}
+if (a === "autopilot" && b === "trigger-list") {
+  scoped();
+  const { triggers } = autopilot(c);
+  out({ triggers, total: triggers.length });
+}
+if (a === "autopilot" && b === "create") {
+  scoped();
+  const mode = flag("--mode");
+  if (!flag("--title")) fail("--title is required");
+  if (!MODES.includes(mode)) fail("--mode must be create_issue or run_only");
+  const who = assignee() ?? fail("--agent, --squad, or --squad-id is required");
+  const pilot = {
+    id: newId("autopilot"),
+    title: flag("--title"),
+    description: flag("--description") ?? "",
+    ...who,
+    status: "active",
+    execution_mode: mode,
+    issue_title_template: flag("--issue-title-template") ?? null,
+    triggers: [],
+  };
+  state.autopilots.push(pilot);
+  out(fields(pilot));
+}
+if (a === "autopilot" && b === "update") {
+  scoped();
+  const pilot = autopilot(c);
+  const who = assignee();
+  if (who) Object.assign(pilot, who);
+  for (const [option, field] of [
+    ["--title", "title"],
+    ["--description", "description"],
+    ["--mode", "execution_mode"],
+    ["--issue-title-template", "issue_title_template"],
+    ["--status", "status"],
+  ]) {
+    const value = flag(option);
+    if (value !== undefined) pilot[field] = value;
+  }
+  out(fields(pilot));
+}
+if (a === "autopilot" && b === "delete") {
+  scoped();
+  noOutput();
+  autopilot(c);
+  state.autopilots = state.autopilots.filter((item) => item.id !== c);
+  out({});
+}
+if (a === "autopilot" && b === "trigger-add") {
+  scoped();
+  const pilot = autopilot(c);
+  if (flag("--kind") !== "schedule" || !flag("--cron"))
+    fail("--cron is required for --kind schedule");
+  const added = {
+    id: newId("trigger"),
+    kind: "schedule",
+    enabled: true,
+    cron_expression: flag("--cron"),
+    timezone: flag("--timezone") ?? "UTC",
+    label: null,
+  };
+  pilot.triggers.push(added);
+  out(added);
+}
+if (a === "autopilot" && b === "trigger-update") {
+  scoped();
+  const found = trigger(autopilot(c), args[3]);
+  // As cobra does, `--enabled` alone is true, and `--enabled=false` is false.
+  const enabled = args.find((arg) => arg === "--enabled" || arg.startsWith("--enabled="));
+  if (flag("--cron") === undefined && flag("--timezone") === undefined && !enabled) {
+    fail("no fields to update");
+  }
+  if (flag("--cron") !== undefined) found.cron_expression = flag("--cron");
+  if (flag("--timezone") !== undefined) found.timezone = flag("--timezone");
+  if (enabled) found.enabled = enabled !== "--enabled=false";
+  out(found);
+}
+if (a === "autopilot" && b === "trigger-delete") {
+  scoped();
+  noOutput();
+  const pilot = autopilot(c);
+  trigger(pilot, args[3]);
+  pilot.triggers = pilot.triggers.filter((item) => item.id !== args[3]);
+  out({});
+}
 if (a === "project" && b === "list") {
   scoped();
   out(state.projects);

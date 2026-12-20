@@ -121,6 +121,7 @@ export const oneAgent = (name: string, instructions: string): RenderedSetup => (
     vars: {},
     squads: {},
     overrides: {},
+    automations: [],
   },
   agents: [
     {
@@ -139,6 +140,7 @@ export const oneAgent = (name: string, instructions: string): RenderedSetup => (
   skills: [],
   sharedContext: "",
   squads: [],
+  automations: [],
 });
 
 /** The changes `plan` gives for one agent against `root`, ready for `apply`. */

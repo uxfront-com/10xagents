@@ -164,6 +164,7 @@ const describeCapabilities = (capabilities: Capabilities): string =>
     `workflowPerIssue: ${yesNo(capabilities.workflowPerIssue)}`,
     `squads: ${yesNo(capabilities.squads)}`,
     `skills: ${yesNo(capabilities.skills)}`,
+    `automations: ${yesNo(capabilities.automations === true)}`,
     `metrics: ${capabilities.metrics.length > 0 ? capabilities.metrics.join(", ") : "none"}`,
   ].join(", ");
 
@@ -179,6 +180,13 @@ const checkForConnector = (
   target: LoadedTarget,
   diagnostics: Diagnostics,
 ): void => {
+  if (rendered.automations.length > 0 && connector.capabilities.automations !== true) {
+    diagnostics.add(
+      target.file,
+      "automations",
+      `connector ${connector.id} can't sync automations: remove them, or use a connector that can`,
+    );
+  }
   for (const issue of connector.validate?.(rendered) ?? []) {
     diagnostics.add(issue.file ?? target.file, issue.field, issue.message);
   }
