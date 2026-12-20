@@ -6,9 +6,10 @@ import { basename, extname, join, resolve } from "node:path";
 import { parse } from "yaml";
 
 import type { Diagnostics } from "./diagnostics.ts";
-import type { Agent, Target, TemplateMeta, Workflow } from "./schema.ts";
+import type { Agent, Automation, Target, TemplateMeta, Workflow } from "./schema.ts";
 import {
   AgentSchema,
+  AutomationSchema,
   check,
   TargetSchema,
   TemplateSchema,
@@ -57,6 +58,13 @@ export interface LoadedAgent {
   agent: Agent;
 }
 
+export interface LoadedAutomation {
+  file: string;
+  automation: Automation;
+  /** The prompt, before rendering. */
+  body: string;
+}
+
 export interface LoadedWorkflow {
   file: string;
   workflow: Workflow;
@@ -95,6 +103,8 @@ export interface Setup {
   globals: GlobalTrait[];
   agents: Map<string, LoadedAgent>;
   workflows: Map<string, LoadedWorkflow>;
+  /** `automations/<id>.md`, by id. */
+  automations: Map<string, LoadedAutomation>;
   targets: Map<string, LoadedTarget>;
   skills: Map<string, Skill>;
   squad?: SourceText;
@@ -259,6 +269,50 @@ const loadAgents = (dir: string, diagnostics: Diagnostics, broken: Set<string>) 
   return agents;
 };
 
+/** `issue_title`'s only reference, which Multica fills with the run's date. */
+const ISSUE_TITLE_REFERENCE = /\{\{\s*([^{}]*?)\s*\}\}/g;
+const DATE_REFERENCE = "date";
+
+/** Every `automations/<id>.md`, with the checks that need no target. */
+const loadAutomations = (dir: string, diagnostics: Diagnostics, broken: Set<string>) => {
+  const automations = new Map<string, LoadedAutomation>();
+  for (const name of filesWith(dir, [".md"])) {
+    const file = join(dir, name);
+    const id = basename(name, ".md");
+    broken.add(`automation:${id}`);
+    const markdown = readMarkdown(file, diagnostics);
+    if (!markdown) continue;
+    const parsed = check(AutomationSchema, markdown.data);
+    for (const issue of parsed.issues) diagnostics.add(file, issue.field, issue.message);
+    const automation = parsed.output;
+    if (!automation) continue;
+    if ((automation.agent === undefined) === (automation.squad === undefined)) {
+      diagnostics.add(file, "agent", "must name one assignee: agent or squad, not both or neither");
+      continue;
+    }
+    if (automation.issue_title !== undefined) {
+      if (automation.mode !== "create_issue") {
+        diagnostics.add(file, "issue_title", "only works with mode: create_issue");
+        continue;
+      }
+      const others = [...automation.issue_title.matchAll(ISSUE_TITLE_REFERENCE)].filter(
+        (match) => match[1] !== DATE_REFERENCE,
+      );
+      if (others.length > 0) {
+        diagnostics.add(
+          file,
+          "issue_title",
+          `can only use {{date}}, and has ${others.map((match) => match[0]).join(", ")}`,
+        );
+        continue;
+      }
+    }
+    broken.delete(`automation:${id}`);
+    automations.set(id, { file, automation, body: markdown.body });
+  }
+  return automations;
+};
+
 /** A workflow folder with steps and no `workflow.yaml`: it changes an extended workflow's steps. */
 interface StepsOnly {
   /** The missing `workflow.yaml`. */
@@ -393,6 +447,7 @@ export const loadLayer = (dir: string, diagnostics: Diagnostics): Layer => {
     globals: loadGlobals(join(root, "traits", "global"), diagnostics),
     agents: loadAgents(join(root, "agents"), diagnostics, broken),
     workflows: loadWorkflows(join(root, "workflows"), diagnostics, broken, stepsOnly),
+    automations: loadAutomations(join(root, "automations"), diagnostics, broken),
     targets: loadTargets(root, join(root, "targets"), diagnostics, broken),
     skills: loadSkills(join(root, "skills")),
     ...(squad ? { squad } : {}),
@@ -479,6 +534,7 @@ export const mergeLayers = (layers: readonly Layer[], diagnostics: Diagnostics):
     globals: globals.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     agents: pick("agent", (layer) => layer.agents),
     workflows,
+    automations: pick("automation", (layer) => layer.automations),
     targets: pick("target", (layer) => layer.targets),
     skills: pick("skill", (layer) => layer.skills),
     ...(squad ? { squad } : {}),

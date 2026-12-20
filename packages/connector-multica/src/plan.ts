@@ -3,6 +3,8 @@
 
 import type { Change, RenderedSetup, RenderedSkill } from "10xagents";
 
+import type { AutopilotOperation } from "./automations.ts";
+import { planAutomations } from "./automations.ts";
 import type { LiveAgent, LiveMember, LiveRuntime, MulticaLive } from "./pull.ts";
 import { skillFiles } from "./skills.ts";
 import type { Handler, StepSpec } from "./steps.ts";
@@ -20,7 +22,8 @@ export type Operation =
   | { op: "squad-member-role"; squad: string; agent: string; role: string }
   | { op: "squad-leader"; squad: string; agent: string }
   | { op: "workflow"; workflow: string; specs: StepSpec[] }
-  | { op: "context"; context: string };
+  | { op: "context"; context: string }
+  | AutopilotOperation;
 
 export type ChangeData = Operation & { cli: MulticaLive["cli"]; workspace: string };
 
@@ -269,6 +272,9 @@ export const planChanges = (rendered: RenderedSetup, live: MulticaLive): Change[
       }
     }
   }
+
+  // Automations, after squads, since one can name a squad.
+  planAutomations(rendered, live, { change, manual, liveById });
 
   // The Default workflow. The Agent context describes it, so the context waits while the
   // workflow is held back.

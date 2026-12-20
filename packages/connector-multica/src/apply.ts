@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import type { ApplyResult, Change } from "10xagents";
 
+import { createArgs, triggerAddArgs } from "./automations.ts";
 import type { MulticaCli } from "./multica.ts";
 import { run, runJson } from "./multica.ts";
 import type { ChangeData } from "./plan.ts";
@@ -23,6 +24,12 @@ const OPS = new Set([
   "squad-leader",
   "workflow",
   "context",
+  "autopilot-create",
+  "autopilot-update",
+  "autopilot-delete",
+  "trigger-add",
+  "trigger-update",
+  "trigger-delete",
 ]);
 
 const isData = (value: unknown): value is ChangeData =>
@@ -149,6 +156,36 @@ const applyOne = (data: ChangeData, file: (name: string, content: string | Buffe
       return;
     case "squad-leader":
       call(["squad", "update", data.squad, "--leader", data.agent]);
+      return;
+    // `delete` and `trigger-delete` take no `--output` flag, so they run without it.
+    case "autopilot-create": {
+      const created = runJson(cli, createArgs(data), workspace);
+      const id =
+        created && typeof created === "object" && "id" in created ? String(created.id) : "";
+      if (!id) throw new Error("multica autopilot create: printed no id");
+      for (const schedule of data.schedules) {
+        runJson(cli, triggerAddArgs(id, schedule), workspace);
+      }
+      return;
+    }
+    case "autopilot-update":
+      runJson(cli, ["autopilot", "update", data.autopilot, ...data.args], workspace);
+      return;
+    case "autopilot-delete":
+      call(["autopilot", "delete", data.autopilot]);
+      return;
+    case "trigger-add":
+      runJson(cli, triggerAddArgs(data.autopilot, data.schedule), workspace);
+      return;
+    case "trigger-update":
+      runJson(
+        cli,
+        ["autopilot", "trigger-update", data.autopilot, data.trigger, ...data.args],
+        workspace,
+      );
+      return;
+    case "trigger-delete":
+      call(["autopilot", "trigger-delete", data.autopilot, data.trigger]);
       return;
     default:
       throw new Error(`can't apply ${data.op} here`);

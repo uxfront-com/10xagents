@@ -57,6 +57,7 @@ export type {
   GlobalTrait,
   Layer,
   LoadedAgent,
+  LoadedAutomation,
   LoadedTarget,
   LoadedWorkflow,
   Param,
@@ -71,6 +72,7 @@ export type { RegistryOptions } from "./registry.ts";
 export { defaultColumnNames, renderTarget } from "./render.ts";
 export type {
   RenderedAgent,
+  RenderedAutomation,
   RenderedColumn,
   RenderedSetup,
   RenderedSkill,
@@ -82,12 +84,14 @@ export type {
 export { MAX_DESCRIPTION } from "./schema.ts";
 export type {
   Agent,
+  Automation,
   Column,
   Override,
   Scalar,
   SlotFragment,
   Target,
   TargetAgent,
+  TargetAutomation,
   TraitRef,
   Workflow,
 } from "./schema.ts";
