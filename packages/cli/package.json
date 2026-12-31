@@ -36,7 +36,7 @@
   },
   "scripts": {
     "build": "tsdown && node scripts/copy-setups.mjs",
-    "check-types": "tsc --noEmit",
+    "check-types": "tsrs --noEmit --fast",
     "test": "vitest run"
   },
   "dependencies": {

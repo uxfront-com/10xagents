@@ -32,7 +32,7 @@
   },
   "scripts": {
     "build": "tsdown",
-    "check-types": "tsc --noEmit",
+    "check-types": "tsrs --noEmit --fast",
     "test": "vitest run"
   },
   "dependencies": {
