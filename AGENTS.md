@@ -23,7 +23,7 @@ pnpm install --frozen-lockfile
 pnpm build                       # tsdown in each package, then copies setups/ into packages/cli
 pnpm exec 10xagents --help       # after pnpm build: the committed bin runs dist/cli.mjs
 pnpm test                        # Vitest, in each package that has tests
-pnpm check-types                 # tsc, in each package
+pnpm check-types                 # tsrs, in each package
 pnpm lint                        # oxlint, type-aware (pnpm lint:fix to fix what it can)
 pnpm format:check                # oxfmt (pnpm format to write the fixes)
 pnpm format:check && pnpm lint && pnpm check-types && pnpm test && pnpm build && pnpm exec 10xagents --help # the gate
