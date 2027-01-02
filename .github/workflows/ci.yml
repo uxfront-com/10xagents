@@ -4,9 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The merge queue runs every job on the commit `main` receives, and `Merge gate` decides whether
+  # it lands.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
-# A new push to a PR supersedes the run in progress. Runs on main always finish.
+# A new push to a PR supersedes the run in progress. Runs on main always finish. Each merge group
+# has a ref of its own (gh-readonly-queue/main/…), so one group never cancels another.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -108,3 +113,21 @@ jobs:
       # Runs the committed bin against the build, as an installed package would.
       - name: Run the CLI
         run: pnpm exec 10xagents --help
+
+  # The one check the ruleset requires: it fails unless every other job passed or was skipped. A new
+  # job goes in `needs`. always(), since GitHub counts a skipped required check as passed, so the
+  # gate has to run, and fail, when a job is cancelled.
+  gate:
+    name: Merge gate
+    needs: [check, test, build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job's result
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS" > /dev/null
