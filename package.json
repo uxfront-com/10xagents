@@ -11,7 +11,8 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "release": "pnpm build && changeset publish",
-    "test": "pnpm -r test"
+    "test": "vitest run --dir scripts && pnpm -r test",
+    "version-packages": "node scripts/bump-main-package.mjs && changeset version"
   },
   "devDependencies": {
     "10xagents": "workspace:*",
@@ -19,12 +20,14 @@
     "@10xagents/connector-multica": "workspace:*",
     "@10xagents/connector-orca": "workspace:*",
     "@changesets/cli": "^3.0.3",
+    "@changesets/read": "^1.0.1",
     "@uxfront/oxfmt-config": "^0.1.0",
     "@uxfront/oxlint-config": "^0.1.0",
     "oxfmt": "^0.70.0",
     "oxlint": "^1.85.0",
     "tsrs": "7.1.0",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "vitest": "^5.1.0"
   },
   "engines": {
     "node": ">=24"
