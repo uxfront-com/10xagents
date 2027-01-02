@@ -23,9 +23,6 @@ importers:
       '@changesets/cli':
         specifier: ^3.0.3
         version: 3.0.3
-      '@changesets/read':
-        specifier: ^1.0.1
-        version: 1.0.1
       '@uxfront/oxfmt-config':
         specifier: ^0.1.0
         version: 0.1.0(oxfmt@0.70.0)
@@ -44,9 +41,6 @@ importers:
       typescript:
         specifier: 7.1.2
         version: 7.1.2
-      vitest:
-        specifier: ^5.1.0
-        version: 5.1.0(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/cli:
     dependencies:
