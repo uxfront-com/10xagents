@@ -76,7 +76,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Runs the `test` script of every package that has one.
+      # Runs the tests in `scripts/`, then the `test` script of every package that has one.
       - name: Test
         run: pnpm test
 

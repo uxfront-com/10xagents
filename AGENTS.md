@@ -22,7 +22,7 @@ Run them from the root:
 pnpm install --frozen-lockfile
 pnpm build                       # tsdown in each package, then copies setups/ into packages/cli
 pnpm exec 10xagents --help       # after pnpm build: the committed bin runs dist/cli.mjs
-pnpm test                        # Vitest, in each package that has tests
+pnpm test                        # Vitest, in scripts/ and each package that has tests
 pnpm check-types                 # tsrs, in each package
 pnpm lint                        # oxlint, type-aware (pnpm lint:fix to fix what it can)
 pnpm format:check                # oxfmt (pnpm format to write the fixes)
@@ -73,5 +73,7 @@ Add `10xagents validate`, which checks every agent, template and workflow of a s
 ```
 
 A change under `setups/` is a change to `10xagents`, since the package bundles the setups. `10xagents` is 1.x, so a breaking change to it is a `major`, which is the owner's call, a new feature a `minor` and a fix a `patch`. The connectors are still 0.x, so a new feature or a breaking change to one is a `minor`, and a fix is a `patch`. A breaking change ends its summary with a `**Breaking:**` sentence that says what to change.
+
+Every release moves `10xagents`, so its version names the release. When a pending changeset bumps any public package, the Release workflow gives `10xagents` at least a minor, and a major when any of them is a major. `pnpm version-packages` runs `scripts/bump-main-package.mjs`, which adds the missing changeset to the `chore: release packages` pull request, then runs `changeset version`. So never add a `10xagents` changeset only to move its version, and never run `pnpm version-packages` on a branch you push.
 
 Changesets and commits never mention ticket keys, customer names, private URLs or internal notes.
